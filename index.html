@@ -491,7 +491,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '03.11.26-ד';
+const APP_VERSION = '28.11.26-א';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -604,20 +604,28 @@ function listHTML() {
 // ---------- מעשרות ----------
 function maaserHTML() {
   const m = S.maaser || {}, s = sums(S.txs), pct = (+S.boot.settings.maaser_percent || 10) / 100;
-  const pays = S.txs.filter(t => t.type === 'maaser' && !t.flag);
-  const byR = {}; pays.forEach(p => byR[p.description || 'ללא שם'] = (byR[p.description || 'ללא שם'] || 0) + p.amount);
+  const pays = S.txs.filter(t => t.type === 'maaser' && !t.flag).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  const total = pays.reduce((a, t) => a + t.amount, 0);
+  const name = t => t.description || 'ללא שם';
+  const how = t => t.source === 'bank' || t.bsrc ? (CARD_SOURCES.includes(t.bsrc) ? cardLabel(t.bsrc, t.bacc) : 'בנק') : (t.payment_method || 'ידני');
+  // לפי חודש עברי
+  const byM = []; pays.forEach(t => { const k = hMonth(t.date); let g = byM.find(x => x.k === k); if (!g) byM.push(g = { k, l: [], sum: 0 }); g.l.push(t); g.sum += t.amount; });
+  let run = 0;
+  const months = byM.map(g => `<div class="day" style="display:flex;justify-content:space-between"><span>${esc(g.k)}</span><span>${M(g.sum)}</span></div>
+    ${g.l.map(t => { run += t.amount; return `<div class="kv" style="cursor:pointer;align-items:center" onclick="openTx(${t.id})"><span style="min-width:0"><b style="font-weight:600">${esc(name(t))}</b><br><span class="muted">${hDate(t.date)} (${gDate(t.date)}), ${esc(how(t))}${t.note ? ', ' + esc(t.note.slice(0, 50)) : ''}</span></span>
+      <span style="text-align:left;white-space:nowrap"><b>${M(t.amount)}</b><br><span class="muted" style="font-size:12px">סה"כ ${fmt0(run)}</span></span></div>`; }).join('')}`).join('');
+  const byR = {}; pays.forEach(t => { const r = byR[name(t)] = byR[name(t)] || { n: 0, v: 0 }; r.n++; r.v += t.amount; });
+  const due = s.liable * pct;
   return `${yearLine()}
-  <div class="panel"><div class="ph"><h2>נשאר לתת</h2></div><div class="bigmaa num">₪${fmt(m.balance)}</div>
-    <div class="kv"><span>חוב מעשרות מלפני ${esc(hDate(m.since || todayIso()))} ${gem(hparts(m.since || todayIso()).y)}</span><b>${M(m.opening)}</b></div>
-    <div class="kv"><span>${m.percent}% מההכנסות מאז (${M0(m.liableIncome)})</span><b>${M(m.due)}</b></div>
-    <div class="kv"><span>ניתן מאז</span><b>${M(m.paid)}</b></div>
+  <div class="panel"><div class="ph"><h2>מעשרות מאז ראש השנה ${gem(S.hy)}</h2></div>
+    <div class="totals"><div>נתתי<b class="num">₪${fmt0(total)}</b></div><div>${Math.round(pct * 100)}% מההכנסות<b class="num">₪${fmt0(due)}</b></div><div>נשאר לתת (כולל חוב קודם)<b class="num" style="color:var(--maa,inherit)">₪${fmt0(m.balance)}</b></div></div>
+    <div class="muted" style="margin-top:8px">החשבון: חוב מעשרות קודם ${M0(m.opening)} + ${m.percent || Math.round(pct * 100)}% מההכנסות ${M0(m.due)} − מה שנתתי ${M0(m.paid)} = <b>${M0(m.balance)}</b></div>
     <button class="btn maa" style="margin-top:12px;width:100%" onclick="openTx({type:'maaser'})">רישום מעשרות</button>
-    ${!m.opening ? `<p class="muted">חוב המעשרות מהשנה הקודמת עדיין לא הוכנס. ייבא את "מעשרות-תשפז.json" בהגדרות, או כתוב אותו בהגדרות ידנית.</p>` : ''}</div>
-  <div class="panel"><div class="ph"><h2>שנת ${gem(S.hy)}</h2></div>
-    <div class="kv"><span>הכנסות שחייבות במעשר</span><b>${M(s.liable)}</b></div><div class="kv"><span>מעשרות השנה</span><b>${M(s.liable * pct)}</b></div><div class="kv"><span>ניתן השנה</span><b>${M(s.maaser)}</b></div></div>
-  ${safe(() => donationsPanel())}
-  <div class="panel"><div class="ph"><h2>למי נתתי</h2></div>${Object.entries(byR).sort((a, b) => b[1] - a[1]).map(([n, v]) => `<div class="kv"><span>${esc(n)}</span><b>${M(v)}</b></div>`).join('') || '<div class="empty">עדיין לא נרשמו מעשרות השנה</div>'}</div>
-  <div class="panel"><div class="ph"><h2>כל התשלומים</h2></div>${statement(pays) || '<div class="empty">אין</div>'}</div>
+    ${!m.opening ? `<p class="muted">חוב המעשרות מהשנה הקודמת עדיין לא הוכנס. אפשר לכתוב אותו בהגדרות.</p>` : ''}</div>
+  <div class="panel"><div class="ph"><h2>על מה נתתי</h2><b>${M(total)}</b></div>
+    ${pays.length ? `<p class="muted" style="margin:0 0 6px">לפי חודשים, מהראשון לאחרון. ליד כל תשלום מופיע הסכום המצטבר מתחילת השנה. לחיצה פותחת לעריכה.</p>${months}` : '<div class="empty">עדיין לא נרשמו מעשרות השנה</div>'}</div>
+  <div class="panel"><div class="ph"><h2>לפי למי נתתי</h2></div>${Object.entries(byR).sort((a, b) => b[1].v - a[1].v).map(([n, r]) => `<div class="kv"><span>${esc(n)}<br><span class="muted">${r.n} תשלומים, ${total ? Math.round(r.v / total * 100) : 0}%</span></span><b>${M(r.v)}</b></div>`).join('') || '<div class="empty">אין</div>'}</div>
+  <details class="panel"><summary style="cursor:pointer;font-weight:700">תרומות מהאשראי שלא נספרו במעשרות</summary>${safe(() => donationsPanel()) || '<div class="empty">אין</div>'}</details>
   <p class="muted" style="text-align:center">את רשימת ההכנסות, וסימון מה חייב במעשר, תמצא בלשונית "הכנסות".</p>`;
 }
 
@@ -917,8 +925,13 @@ function ledgerAccounts() {
   const acc = {};
   const add = (kind, party, e) => { const k = kind + '|' + party; (acc[k] = acc[k] || { kind, party, entries: [], bal: 0 }).entries.push(e); acc[k].bal += e.amount; };
   (S.ledger || []).forEach(e => add(e.kind, e.party, { ...e, src: 'ledger' }));
-  (S.flagged || []).forEach(t => { const party = t.party || 'ללא שם', out = t.type !== 'income', note = t.note || t.description;
-    if (t.flag === 'lent') add('owed', party, { id: 't' + t.id, txId: t.id, date: t.date, amount: out ? t.amount : -t.amount, note, src: 'tx' });
+  // כסף של מישהו שנרשם בתנועה: אם יש לשם הזה קופה בהפקדות (ולא חוב), התנועה נכנסת לקופה ולא ל"אני חייב"
+  const norm = x => String(x || '').trim();
+  const depP = new Set((S.ledger || []).filter(e => e.kind === 'deposit').map(e => norm(e.party)));
+  (S.ledger || []).filter(e => e.kind === 'owe').forEach(e => depP.delete(norm(e.party)));
+  (S.flagged || []).forEach(t => { const party = norm(t.party) || 'ללא שם', out = t.type !== 'income', note = t.note || t.description;
+    if (t.flag !== 'lent' && depP.has(party)) add('deposit', party, { id: 't' + t.id, txId: t.id, date: t.date, amount: out ? -t.amount : t.amount, note, src: 'tx' });
+    else if (t.flag === 'lent') add('owed', party, { id: 't' + t.id, txId: t.id, date: t.date, amount: out ? t.amount : -t.amount, note, src: 'tx' });
     else add('owe', party, { id: 't' + t.id, txId: t.id, date: t.date, amount: out ? -t.amount : t.amount, note, src: 'tx' }); });
   Object.values(acc).forEach(a => a.entries.sort((x, y) => x.date.localeCompare(y.date) || String(x.id).localeCompare(String(y.id))));
   return Object.values(acc);
