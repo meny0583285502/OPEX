@@ -46,7 +46,7 @@ public class BalanceWidget extends AppWidgetProvider {
                 String tok = Prefs.token(ctx);
                 if (tok.isEmpty()) { draw(ctx, null, "פתח את האפליקציה והתחבר"); return; }
                 HttpURLConnection h = (HttpURLConnection) new URL(API).openConnection();
-                h.setConnectTimeout(10000); h.setReadTimeout(15000);
+                h.setConnectTimeout(5000); h.setReadTimeout(7000); // חייב להסתיים בתוך 10 שניות של הווידג'ט
                 h.setRequestProperty("Authorization", "Bearer " + tok);
                 int code = h.getResponseCode();
                 if (code == 401) { draw(ctx, null, "צריך להתחבר מחדש באפליקציה"); return; }
@@ -54,15 +54,16 @@ public class BalanceWidget extends AppWidgetProvider {
                 ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] buf = new byte[4096]; int n;
                 while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
                 String body = o.toString("UTF-8");
-                if (code >= 400) throw new Exception("שגיאה " + code);
+                if (code >= 400) { draw(ctx, null, "שגיאה מהשרת (" + code + ")"); return; }
                 JSONObject j = new JSONObject(body);
                 if (j.optBoolean("empty")) { draw(ctx, null, "פתח את האתר פעם אחת כדי לחשב"); return; }
                 Prefs.setLast(ctx, body);
                 draw(ctx, j, null);
-            } catch (Exception e) {
-                // אין רשת: מציגים את מה שנשמר בפעם האחרונה
-                try { String last = Prefs.last(ctx); draw(ctx, last.isEmpty() ? null : new JSONObject(last), "אין חיבור, מוצג המצב האחרון"); }
-                catch (Exception e2) { draw(ctx, null, "אין חיבור"); }
+            } catch (Throwable e) {
+                // אין רשת: מציגים את מה שנשמר בפעם האחרונה, ואת סיבת התקלה בקצרה
+                String why = e.getClass().getSimpleName().replace("Exception", "");
+                try { String last = Prefs.last(ctx); draw(ctx, last.isEmpty() ? null : new JSONObject(last), "אין חיבור (" + why + ")"); }
+                catch (Throwable e2) { draw(ctx, null, "אין חיבור (" + why + ")"); }
             } finally { if (pr != null) pr.finish(); }
         }).start();
     }

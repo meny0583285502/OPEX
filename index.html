@@ -513,13 +513,15 @@ function heroHTML(full) {
         return (sum ? `<div>הוראות קבע עד ${gDate(u.end)}<b class="num">₪${fmt0(sum)}</b></div><div>אחרי האשראי וההוראות<b>${M0(b.after - sum)}</b></div>` : `<div>אחרי האשראי<b>${M0(b.after)}</b></div>`)
           + (eb ? `<div>הכנסות עד סוף החודש<b class="num">₪${fmt0(eb)}</b></div><div style="font-weight:700">משוער אחרי ההכנסות<b>${M0(b.after - sum + eb)}</b></div>` : ''); })()}${b.hasSav ? `<div>בחסכונות<b>${M0(b.savings)}</b></div>` : ''}${b.ledger.map(a => `<div>${esc(accLabel(a))} (הפקדות)<b>${M0(a.balance)}</b></div>`).join('')}${cashKnown() ? `<div>מזומן<b>${M0(cashStatus().wallet)}</b></div>` : ''}</div>
       ${S.progress ? progressHTML() : `<div class="upd">${S.syncing ? (S.syncMsg || '') + '<br>' + stopBtn() : S.syncMsg ? S.syncMsg : 'עודכן ' + ago(b.upd) + (nextCycles().some(c => c.overdue && staleFor(c.first)) ? '. חיובי אשראי היו אמורים לרדת אחרי העדכון, לחץ 🔄 כדי לראות אם ירדו' : '')}</div>`}`
-    : `<div class="bal-l">בחשבון עכשיו</div><div style="font-size:20px;font-weight:700;margin-top:4px">לחץ על כפתור העדכון כדי לראות את היתרה</div>${S.progress ? progressHTML() : S.syncMsg ? `<div class="upd">${S.syncMsg}</div>` : ''}`;
-  if (b && !S.syncing) setTimeout(pushSummary, 1500);
+    : `<div class="bal-l">בחשבון עכשיו</div><div style="font-size:20px;font-weight:700;margin-top:4px">לחץ על כפתור העדכון כדי לראות את היתרה</div>${cashKnown() ? `<div class="bal-sub"><div>מזומן<b>${M0(cashStatus().wallet)}</b></div></div>` : ''}${S.progress ? progressHTML() : S.syncMsg ? `<div class="upd">${S.syncMsg}</div>` : ''}`;
+  if (!S.syncing) setTimeout(pushSummary, 1500);
   return `<div class="hero">${top}${bal}</div>`;
 }
 // סיכום לווידג'ט בטלפון: נשמר בשרת כשהמספרים משתנים (לכל היותר פעם בדקה)
 function widgetSummary() {
-  const b = bankBalance(); if (!b) return null;
+  const b = bankBalance();
+  const cash = cashKnown() ? Math.round(cashStatus().wallet) : null;
+  if (!b) return cash == null ? null : { balance: null, credit_month: null, credit_all: null, standing: null, after: null, incomes: null, cash, month_end: gDate(monthEnd()), bank_updated: null };
   const u = upcomingRecurring(), sum = u.reduce((a, x) => a + x.r.amount, 0);
   const ei = expInc(), eb = ei.filter(x => incToBank(x.r)).reduce((a, x) => a + x.r.amount, 0);
   return { balance: Math.round(b.total), credit_month: Math.round(-b.upcoming), credit_all: Math.round(-allCredit()), standing: Math.round(sum),
@@ -649,7 +651,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '15.12.26-ב';
+const APP_VERSION = '15.12.26-ג';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
