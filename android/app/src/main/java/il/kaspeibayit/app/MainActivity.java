@@ -14,7 +14,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
-/** האפליקציה: האתר של כספי הבית בתוך חלון מלא, ושמירת החיבור בשביל הווידג'ט */
+/** האפליקציה: האתר של כספי הבית בתוך חלון מלא, ושמירת החיבור בשביל הווידג'ט. חתומה במפתח קבוע */
 public class MainActivity extends Activity {
     static final String SITE = "https://meny0583285502.github.io/OPEX/";
     private WebView web;
