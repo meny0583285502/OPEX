@@ -17,7 +17,7 @@ jobs:
         with: { gradle-version: '8.9' }
       - name: Signing key
         env:
-          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 || vars.ANDROID_KEYSTORE_B64 }}
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 || secrets.NDROID_KEYSTORE_B64 || vars.ANDROID_KEYSTORE_B64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS || vars.ANDROID_KEYSTORE_PASS }}
         run: |
           if [ -n "$KS_B64" ]; then
