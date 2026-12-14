@@ -348,7 +348,7 @@ function showUpcoming() {
   const ei = expInc(), eb = ei.filter(x => incToBank(x.r)).reduce((a, x) => a + x.r.amount, 0);
   const nc = nextCycles(), inc = new Set(nc.map(x => x.source + x.account + x.first));
   const later = cycleStatus().filter(x => !x.paid && x.first > todayIso() && !inc.has(x.source + x.account + x.first)).reduce((a, x) => a + x.s, 0);
-  const cards = nc.map(x => `<div class="kv"><span>💳 ${esc(cardLabel(x.source, x.account))}<br><span class="muted">${x.n} עסקאות, ${x.overdue ? `היה אמור לרדת ב-${gDate(x.first)}, עוד לא ירד מהבנק` : `יורד ב-${gDate(x.first)} (${hDate(x.first)})`}</span></span><span style="display:flex;gap:8px;align-items:center"><b>${M(-x.s)}</b>${x.overdue ? `<button class="btn sm soft" onclick="markPaid('${esc(x.source + '|' + x.account + '|' + x.first)}')" title="כבר ירד מהבנק">ירד ✓</button>` : ''}</span></div>`).join('')
+  const cards = nc.map(x => `<div class="kv"><span>💳 ${esc(cardLabel(x.source, x.account))}<br><span class="muted">${x.n} עסקאות, ${x.overdue ? (staleFor(x.first) ? `היה אמור לרדת ב-${gDate(x.first)}. נתוני הבנק מ-${gDate(bankUpdIso())}, כנראה כבר ירד: לחץ 🔄 לעדכון` : `היה אמור לרדת ב-${gDate(x.first)}, עוד לא ירד מהבנק`) : `יורד ב-${gDate(x.first)} (${hDate(x.first)})`}</span></span><span style="display:flex;gap:8px;align-items:center"><b>${M(-x.s)}</b>${x.overdue ? `<button class="btn sm soft" onclick="markPaid('${esc(x.source + '|' + x.account + '|' + x.first)}')" title="כבר ירד מהבנק">ירד ✓</button>` : ''}</span></div>`).join('')
     + (later ? `<p class="muted">עוד ${M(-later)} באשראי יירדו מהחודש הבא והלאה, ולא נכללים כאן.</p>` : '')
     + `<button class="btn sm soft" style="margin:6px 0" onclick="closeModal();go('cards')">לכל עסקאות האשראי, לפי כרטיס וחודש</button>`;
   modal(`<div class="mh"><div class="r1"><h3>עד סוף החודש (${gDate(monthEnd())})</h3><button class="x" onclick="closeModal()" aria-label="סגירה">×</button></div></div>
@@ -411,6 +411,9 @@ function bankBalance() {
   return { total, upcoming, after: total + upcoming, savings: sav.reduce((a, x) => a + x.balance, 0), hasSav: sav.length > 0,
     ledger: led, many: accs.length > 1 ? accs : null, upd: all.map(a => a.updated_at).sort().pop() };
 }
+// מתי עודכנו לאחרונה נתוני הבנק (תאריך), ואם הנתונים ישנים מחיוב שהיה אמור לרדת
+function bankUpdIso() { const b = (S.boot.accounts || []).filter(a => !CARD_SOURCES.includes(a.source)).map(a => a.updated_at).sort().pop(); return b ? dateToIso(new Date(String(b).replace(' ', 'T') + (String(b).includes('Z') || String(b).includes('+') ? '' : 'Z'))) : null; }
+const staleFor = d => { const u = bankUpdIso(); return u && u <= d; };
 function ago(iso) { const min = Math.round((Date.now() - new Date(iso)) / 6e4); if (min < 2) return 'עכשיו'; if (min < 60) return `לפני ${min} דקות`; const h = Math.round(min / 60); if (h < 24) return `לפני ${h} שעות`; return `לפני ${Math.round(h / 24)} ימים`; }
 
 // ---------- מסגרת ----------
@@ -454,12 +457,12 @@ function heroHTML(full) {
         const ei = expInc(), eb = ei.filter(x => incToBank(x.r)).reduce((a, x) => a + x.r.amount, 0);
         return (sum ? `<div>הוראות קבע עד ${gDate(u.end)}<b class="num">₪${fmt0(sum)}</b></div><div>אחרי האשראי וההוראות<b>${M0(b.after - sum)}</b></div>` : `<div>אחרי האשראי<b>${M0(b.after)}</b></div>`)
           + (eb ? `<div>הכנסות עד סוף החודש<b class="num">₪${fmt0(eb)}</b></div><div style="font-weight:700">משוער אחרי ההכנסות<b>${M0(b.after - sum + eb)}</b></div>` : ''); })()}${b.hasSav ? `<div>בחסכונות<b>${M0(b.savings)}</b></div>` : ''}${b.ledger.map(a => `<div>${esc(accLabel(a))} (הפקדות)<b>${M0(a.balance)}</b></div>`).join('')}${cashKnown() ? `<div>מזומן<b>${M0(cashStatus().wallet)}</b></div>` : ''}</div>
-      ${S.progress ? progressHTML() : `<div class="upd">${S.syncMsg ? S.syncMsg : 'עודכן ' + ago(b.upd)}</div>`}`
+      ${S.progress ? progressHTML() : `<div class="upd">${S.syncMsg ? S.syncMsg : 'עודכן ' + ago(b.upd) + (nextCycles().some(c => c.overdue && staleFor(c.first)) ? '. חיובי אשראי היו אמורים לרדת אחרי העדכון, לחץ 🔄 כדי לראות אם ירדו' : '')}</div>`}`
     : `<div class="bal-l">בחשבון עכשיו</div><div style="font-size:20px;font-weight:700;margin-top:4px">לחץ על כפתור העדכון כדי לראות את היתרה</div>${S.progress ? progressHTML() : S.syncMsg ? `<div class="upd">${S.syncMsg}</div>` : ''}`;
   return `<div class="hero">${top}${bal}</div>`;
 }
 function loginHTML() { return `<div class="login"><h1>כספי הבית</h1><form onsubmit="doLogin(event)"><input id="pw" type="password" autocomplete="current-password" placeholder="סיסמה"><button class="btn" style="width:100%;margin-top:12px">כניסה</button></form></div>`; }
-async function doLogin(e) { e.preventDefault(); try { const d = await api('/api/login', { method: 'POST', body: { password: $('#pw').value } }); S.token = d.token; lsSet('kb_token', d.token); touch(); render(); await reloadAll(); resumeSync(); } catch (err) { toast(err.message); } }
+async function doLogin(e) { e.preventDefault(); try { const d = await api('/api/login', { method: 'POST', body: { password: $('#pw').value } }); S.token = d.token; lsSet('kb_token', d.token); touch(); render(); await reloadAll(); resumeSync(); autoSync(); } catch (err) { toast(err.message); } }
 function yearLine() { return `<div class="yearline"><button onclick="chYear(-1)">› ${gem(S.hy - 1)}</button><b>שנת ${gem(S.hy)}</b><button onclick="chYear(1)">${gem(S.hy + 1)} ‹</button></div>`; }
 function monthsStrip() { return `<div class="months">${yearMonths(S.hy).map(m => `<button class="mt ${m === S.month ? 'on' : ''}" onclick="setMonth('${m}')">${m}</button>`).join('')}</div>`; }
 
@@ -491,7 +494,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '28.11.26-א';
+const APP_VERSION = '14.12.26-א';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -1179,7 +1182,16 @@ touch();
 
 S.hy = hparts(todayIso()).y;
 render();
-if (S.token) reloadAll().then(resumeSync).catch(e => toast(e.message));
+// עדכון אוטומטי: כשפותחים את האתר במחשב שהגשר רץ עליו, ועבר יותר מ-6 שעות מהעדכון האחרון
+let autoAt = 0;
+async function autoSync() {
+  if (!S.token || S.syncing || !S.boot || Date.now() - autoAt < 30 * 6e4) return; autoAt = Date.now();
+  const b = (S.boot.accounts || []).map(a => a.updated_at).sort().pop();
+  if (b && Date.now() - new Date(String(b).replace(' ', 'T') + (String(b).includes('Z') ? '' : 'Z')) < 6 * 36e5) return;
+  const st = await bridgeStatus(1500); if (st && !st.running && st.accounts && st.accounts.length) bridgeUpdate();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoSync(); });
+if (S.token) reloadAll().then(resumeSync).then(autoSync).catch(e => toast(e.message));
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
