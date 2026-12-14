@@ -214,7 +214,7 @@ function yearMonths(y) {
 }
 
 // ---------- טעינה ----------
-async function loadBoot() { S.boot = await api('/api/bootstrap'); buildDescMap(); }
+async function loadBoot() { S.boot = await api('/api/bootstrap'); buildDescMap(); loadInstallments(); }
 async function loadYear() {
   const [a, b] = yearRange(S.hy);
   const [t, m, bk] = await Promise.all([api(`/api/tx?from=${a}&to=${b}`), api('/api/maaser'), api(`/api/bank?from=${a}&to=${b}`)]);
@@ -375,7 +375,7 @@ function nextBillDate(iso, bd) { const t = isoToDate(iso); for (let k = 0; k < 3
 function cycleStatus() {
   const bills = S.boot.bills || [], used = new Set(), near = (a, b) => Math.abs((isoToDate(a) - isoToDate(b)) / 864e5) <= 5;
   const eq = (bill, tot) => Math.abs(-bill.amount - tot) <= Math.max(1, Math.abs(tot) * 0.01);
-  const cyc = (S.boot.upcoming || []).map(u => ({ ...u }));
+  const cyc = (S.boot.upcoming || []).filter(u => Math.abs(u.s) >= 0.5).map(u => ({ ...u }));
   cyc.forEach(c => { const b = bills.find(b => !used.has(b.id) && near(b.date, c.first) && eq(b, -c.s)); if (b) { used.add(b.id); c.paid = b; } });
   // חיוב אחד בבנק שמאחד כמה כרטיסים: מחפשים איזה צירוף של חיובי כרטיסים (סביב אותו תאריך) מסתכם בדיוק בסכום שירד
   bills.filter(b => !used.has(b.id)).forEach(b => {
@@ -387,6 +387,13 @@ function cycleStatus() {
     }
     if (best) { used.add(b.id); best.forEach(c => c.paid = b); }
   });
+  // חיוב שתאריכו עבר ועדיין לא הותאם: מחפשים חיוב בבנק קרוב בסכום (עד 10% הבדל, למשל זיכוי שלא הגיע), הקרוב ביותר
+  const today0 = todayIso();
+  cyc.filter(c => !c.paid && c.first <= today0).forEach(c => {
+    const cand = bills.filter(b => !used.has(b.id) && near(b.date, c.first) && Math.abs(-b.amount + c.s) <= Math.abs(c.s) * 0.1)
+      .sort((x, y) => Math.abs(-x.amount + c.s) - Math.abs(-y.amount + c.s));
+    if (cand[0]) { used.add(cand[0].id); c.paid = cand[0]; }
+  });
   const man = paidMan(); cyc.forEach(c => { if (!c.paid && man.includes(c.source + '|' + c.account + '|' + c.first)) c.paid = { manual: true }; });
   // עסקאות בודדות שהגיעו עם תאריך משלהן (עסקה בתהליך, חיוב מיידי) לא יורדות מהבנק לבד: הן נכנסות לחיוב הבא של הכרטיס
   // שעוד לא ירד, ביום החיוב הקבוע שלו. חיוב שכבר ירד לא נוגעים בו.
@@ -395,6 +402,8 @@ function cycleStatus() {
     const hasMain = cyc.some(x => x !== c && x.source === c.source && x.account === c.account && x.first.slice(0, 7) === c.first.slice(0, 7) && +x.first.slice(8, 10) === b);
     if (c.paid || !b || d === b || (!hasMain && Math.abs(d - b) <= 3)) { out.push(c); return; }
     let t = nextBillDate(c.first, b);
+    // אם לחיוב הקרוב החודש כבר יש דף חיוב משלו, העסקה תיכנס לחיוב שאחריו
+    if (t <= monthEnd() && cyc.some(x => x !== c && x.source === c.source && x.account === c.account && x.first === t)) t = nextBillDate(t, b);
     while (cyc.some(x => x.paid && x.source === c.source && x.account === c.account && x.first === t)) t = nextBillDate(t, b);
     c.folded = (c.folded || 0) + 1; c.movedFrom = c.first; c.first = t; out.push(c); });
   const m = {}; const res = [];
@@ -410,8 +419,20 @@ function nextCycles() {
     if (c.first <= today) { c.overdue = true; out.push(c); } else if (!future[k] && c.first <= monthEnd()) { future[k] = 1; out.push(c); } });
   return out;
 }
-// כל האשראי שעוד לא ירד, כולל תשלומים לחודשים הבאים
-const allCredit = () => cycleStatus().filter(c => !c.paid).reduce((a, c) => a + c.s, 0);
+// תשלומים שעוד יבואו (עסקאות בתשלומים): לכל עסקה לוקחים את התשלום האחרון שידוע, וכמה נשארו אחריו
+async function loadInstallments() {
+  try { const t = new Date(); const from = dateToIso(new Date(t.getFullYear() - 4, t.getMonth(), 1, 12)), to = dateToIso(new Date(t.getFullYear() + 1, t.getMonth(), 1, 12));
+    const rows = (await api(`/api/bank?from=${from}&to=${to}`)).items || [], ser = {};
+    rows.forEach(x => { if (!CARD_SOURCES.includes(x.source)) return; const m = /(\d+)\s*מתוך\s*(\d+)/.exec(x.memo || ''); if (!m) return;
+      const k = x.source + '|' + x.account + '|' + x.description + '|' + m[2] + '|' + (x.memo || '').replace(/^.*?מתוך\s*\d+/, '');
+      if (!ser[k] || +m[1] > ser[k].n) ser[k] = { n: +m[1], of: +m[2], amt: x.amount, desc: x.description, source: x.source, account: x.account, last: x.processed_date }; });
+    S.inst = Object.values(ser).filter(x => x.of > x.n).map(x => ({ ...x, left: x.of - x.n, rest: x.amt * (x.of - x.n) }));
+  } catch (e) { S.inst = []; }
+  if (S.view === 'home' && !$('#mbg')) render();
+}
+const instRest = () => (S.inst || []).reduce((a, x) => a + x.rest, 0);
+// כל האשראי שעוד לא ירד, כולל כל התשלומים שעוד נשארו
+const allCredit = () => cycleStatus().filter(c => !c.paid).reduce((a, c) => a + c.s, 0) + instRest();
 function cycleLabel(src, acc, d) { // לתוויות במסך הכרטיסים
   if (d > todayIso()) return 'יורד';
   const c = cycleStatus().find(c => c.source === src && c.account === acc && c.first === d);
@@ -516,7 +537,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '14.12.26-ה';
+const APP_VERSION = '14.12.26-ו';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
