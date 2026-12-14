@@ -605,7 +605,7 @@ function homeHTML() {
   </div>
   ${safe(() => cashBannerHTML())}
   <div class="panel"><div class="ph"><h2>תנועות ב${esc(S.month)}</h2><button class="l" onclick="S.filter={type:'',cat:'',month:'${S.month}',q:''};go('list')">חיפוש</button></div>
-    ${statement(list.filter(t => !pendingInfo(t))) || `<div class="empty">אין תנועות בחודש הזה. לחץ על העדכון למעלה כדי למשוך מהבנק ומהאשראי.</div>`}</div>
+    ${statement(list.filter(t => !pendingInfo(t)).concat(cashMoves(S.month))) || `<div class="empty">אין תנועות בחודש הזה. לחץ על העדכון למעלה כדי למשוך מהבנק ומהאשראי.</div>`}</div>
   ${safe(() => pendingHTML(list))}`;
 }
 function monthViewHTML() {
@@ -619,7 +619,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '14.12.26-י';
+const APP_VERSION = '14.12.26-יא';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -675,13 +675,22 @@ function catRows(crs, total, month) {
       <div><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(c.name)}</span><span class="a num">₪${fmt0(v)}</span></div><div class="bk"><span style="width:${v / max * 100}%;background:${c.color}"></span></div></div>
       <div class="pc">${Math.round(v / (total || 1) * 100)}%</div></div>`; }).join('');
 }
+// הפקדות ומשיכות מזומן: מופיעות ברשימה כדי שיראו אותן, אבל לא נספרות (רק עוברות בין הארנק לבנק)
+function cashMoves(month) {
+  return inMonth((S.bank || []).filter(b => b.status === 'offset' && (b.kind === 'cash_dep' || b.kind === 'cash')), month)
+    .map(b => ({ id: -b.id, move: b.kind, date: b.date, amount: Math.abs(b.amount), description: b.description }));
+}
 function statement(list) {
   const days = {}, order = [];
   [...list].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id).forEach(t => { if (!days[t.date]) { days[t.date] = []; order.push(t.date); } days[t.date].push(t); });
-  return order.map(d => { const net = days[d].reduce((a, t) => a + (t.type === 'income' ? t.amount : -t.amount), 0);
-    return `<div class="day"><span>יום ${WD[isoToDate(d).getDay()]}, ${hDate(d)} (${gDate(d)})</span><span class="num">${net >= 0 ? '+' : '−'}₪${fmt0(Math.abs(net))}</span></div>${days[d].map(rowHTML).join('')}`; }).join('');
+  return order.map(d => { const net = days[d].filter(t => !t.move).reduce((a, t) => a + (t.type === 'income' ? t.amount : -t.amount), 0);
+    return `<div class="day"><span>יום ${WD[isoToDate(d).getDay()]}, ${hDate(d)} (${gDate(d)})</span><span class="num">${days[d].every(t => t.move) ? '' : (net >= 0 ? '+' : '−') + '₪' + fmt0(Math.abs(net))}</span></div>${days[d].map(rowHTML).join('')}`; }).join('');
 }
 function rowHTML(t) {
+  if (t.move) { const dep = t.move === 'cash_dep';
+    return `<div class="row" style="opacity:.85" onclick="go('check')"><div class="ic" style="background:var(--brand-soft)">${dep ? '🏦' : '💵'}</div>
+      <div style="min-width:0"><div class="n">${esc(t.description)}</div><div class="s">${dep ? 'הפקדת מזומן: מהארנק לבנק. לא הכנסה, ויורד מהמזומן' : 'משיכת מזומן: מהבנק לארנק. לא הוצאה, ונכנס למזומן'}</div></div>
+      <div class="a num" style="color:var(--muted)">${dep ? '+' : '−'}₪${fmt(t.amount)}<small>העברה</small></div></div>`; }
   const c = catById(t.category_id);
   const icon = t.type === 'maaser' ? '🪙' : (c?.icon || (t.type === 'income' ? '+' : '•'));
   const bg = t.type === 'maaser' ? 'var(--maa-soft)' : (c?.color || '#94A3B8') + '1F';
