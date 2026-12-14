@@ -189,6 +189,7 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
 async function api(path, opts = {}) {
   const r = await fetch(API + path, { method: opts.method || 'GET', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (S.token || '') }, body: opts.body ? JSON.stringify(opts.body) : undefined });
   const d = await r.json().catch(() => ({}));
+  if (r.ok && opts && opts.method && opts.method !== 'GET' && /^\/api\/(tx|import|settings|maaser|bank\/(import|process))/.test(path)) scheduleBackup();
   if (r.status === 401 && path !== '/api/login' && path !== '/api/signup') { S.token = null; lsSet('kb_token', null); render(); throw new Error('צריך להתחבר מחדש'); }
   if (!r.ok) throw new Error(d.error || 'שגיאה');
   return d;
@@ -528,7 +529,9 @@ function widgetSummary() {
 let lastSum = '', lastSumAt = 0;
 function pushSummary() {
   try { const w = widgetSummary(); if (!w) return; const j = JSON.stringify(w);
-    if (j === lastSum || Date.now() - lastSumAt < 60000) return; lastSum = j; lastSumAt = Date.now();
+    if (j === lastSum) return;
+    if (Date.now() - lastSumAt < 60000) { clearTimeout(pushSummary.t); pushSummary.t = setTimeout(pushSummary, 61000 - (Date.now() - lastSumAt)); return; }
+    lastSum = j; lastSumAt = Date.now(); scheduleBackup();
     api('/api/summary', { method: 'PUT', body: w }).catch(() => {}); } catch (e) {}
 }
 // כניסה והרשמה: כל משתמש רואה רק את הנתונים שלו
@@ -646,7 +649,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '15.12.26-א';
+const APP_VERSION = '15.12.26-ב';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -766,6 +769,53 @@ function listHTML() {
 }
 
 // ---------- מעשרות ----------
+// ---------- גיבוי מעשרות: גיליון Google Sheets שמתעדכן לבד, והורדה כאקסל ----------
+async function loadBackup() { if (S.bkLoading) return; S.bkLoading = true; try { S.bk = await api('/api/backup/status'); } catch { S.bk = false; } S.bkLoading = false; if (S.view === 'maaser' && !$('#mbg')) render(); }
+function backupPanel() {
+  if (S.bk === undefined) { loadBackup(); return ''; }
+  const b = S.bk || {};
+  return `<div class="panel"><div class="ph"><h2>🛡️ גיבוי המעשרות</h2></div>
+    <p style="margin:0 0 8px;line-height:1.7">ליתר ביטחון, כל ההכנסות, ה${Math.round((+S.boot.settings.maaser_percent || 10)) === 20 ? 'חומש' : 'מעשר'} והתרומות נשמרים גם בגיליון Google Sheets משלך, באותו מבנה כמו האקסל, עם הנוסחאות. כך גם אם משהו יקרה לאפליקציה, תמיד יהיה ידוע כמה צריך לתת וכמה ניתן.</p>
+    ${b.sheet ? `<div class="kv"><span>הגיליון שלך<br><a href="${esc(b.sheet)}" target="_blank" rel="noopener">פתיחת הגיליון ↗</a></span>
+        <span class="muted" style="text-align:left">${b.error ? `<span style="color:var(--red)">${esc(b.error)}</span>` : b.last ? 'גובה ' + ago(b.last) : 'עוד לא גובה'}</span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn sm" onclick="runBackup()">גבה עכשיו</button><button class="btn sm soft" onclick="setSheet('')">ניתוק הגיליון</button></div>`
+    : `<ol style="margin:0;padding-inline-start:20px;line-height:1.8">
+        <li>פותחים גיליון חדש וריק: <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new ↗</a></li>
+        <li>לוחצים "שיתוף" (Share) ← "כל מי שיש לו את הקישור" ← <b>עורך</b> (Editor) ← העתקת קישור.</li>
+        <li>מדביקים כאן ושומרים. מכאן והלאה הגיליון מתעדכן לבד אחרי כל שינוי.</li></ol>
+      <div style="display:flex;gap:8px;margin-top:8px"><input id="shUrl" placeholder="https://docs.google.com/spreadsheets/d/..." style="direction:ltr"><button class="btn sm" onclick="setSheet($('#shUrl').value)">שמירה</button></div>
+      ${b.ready === false ? '<p class="muted" style="margin:6px 0 0">שים לב: הגיבוי ל-Google עוד לא הופעל בשרת. אפשר בינתיים להוריד אקסל.</p>' : ''}`}
+    <button class="btn sm soft" style="margin-top:10px" onclick="downloadMaaserXlsx()">⬇ הורדה כקובץ אקסל</button></div>`;
+}
+async function setSheet(url) {
+  if (!url && !confirm('לנתק את הגיליון? הגיליון עצמו לא יימחק.')) return;
+  toast(url ? 'מחבר ומגבה…' : 'מנתק…');
+  try { const d = await api('/api/backup/sheet', { method: 'POST', body: { url } }); if (d.error) toast(d.error); else if (url) toast('הגיליון חובר וגובה'); } catch (e) { toast(e.message); }
+  S.bk = undefined; render();
+}
+async function runBackup(quiet) {
+  try { const d = await api('/api/backup/run', { method: 'POST' }); if (!quiet) toast(d.ok ? 'גובה בהצלחה' : d.error); } catch (e) { if (!quiet) toast(e.message); }
+  if (!quiet || S.view === 'maaser') { S.bk = undefined; if (S.view === 'maaser' && !$('#mbg')) render(); }
+}
+// אחרי כל שינוי בנתונים: גיבוי אוטומטי כעבור חצי דקה (רק אם יש גיליון מחובר)
+function scheduleBackup() { clearTimeout(scheduleBackup.t); scheduleBackup.t = setTimeout(async () => { try { const b = S.bk || await api('/api/backup/status'); if (b && b.sheet) runBackup(true); } catch {} }, 30000); }
+async function downloadMaaserXlsx() {
+  try {
+    if (!window.XLSX) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload = ok; sc.onerror = () => no(new Error('לא הצלחתי לטעון את רכיב האקסל')); document.head.appendChild(sc); });
+    const d = await api('/api/backup/data'), pc = d.percent;
+    const rows = [['שם', 'תאריך', 'סכום', pc === 0.2 ? 'חומש' : 'מעשר', 'לא לחשב לכתוב אות כ', '', 'כל המעשרות', { f: 'SUM(D:D)' }, '', 'עבר למעשרות', { f: '(SUMIF(E:E,"=כ",D:D))+SUMIF(S:S,"<>ב",R:R)' }, '', 'לא עבר', { f: 'H1-K1' }, '', 'תרומה ל', 'תאריך', 'סכום', 'אמצעי', 'אם התרומה בוצעה דרך החשבון בנק מעשרות לכתוב באמצעי ב']];
+    const left = (d.opening ? [{ name: 'יתרת פתיחה (חוב מעשרות קודם)', date: d.since, open: d.opening }] : []).concat(d.incomes);
+    const n = Math.max(left.length, d.gifts.length), dt = x => x ? new Date(x + 'T12:00:00') : '';
+    for (let i = 0; i < n; i++) { const r = i + 2, L = left[i], G = d.gifts[i], row = new Array(19).fill('');
+      if (L) { row[0] = L.name; row[1] = dt(L.date); row[2] = L.open ? '' : L.amount; row[3] = L.open ? L.open : { f: `IF(C${r}>0,C${r}*${pc}," ")` }; }
+      if (G) { row[15] = G.to; row[16] = dt(G.date); row[17] = G.amount; row[18] = G.method; }
+      rows.push(row); }
+    const ws = XLSX.utils.aoa_to_sheet(rows, { cellDates: true, dateNF: 'dd/mm/yyyy' });
+    ws['!cols'] = [{ wch: 26 }, { wch: 11 }, { wch: 10 }, { wch: 9 }, { wch: 8 }, { wch: 2 }, { wch: 12 }, { wch: 10 }, { wch: 2 }, { wch: 12 }, { wch: 10 }, { wch: 2 }, { wch: 9 }, { wch: 10 }, { wch: 2 }, { wch: 24 }, { wch: 11 }, { wch: 10 }, { wch: 10 }];
+    const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] }; XLSX.utils.book_append_sheet(wb, ws, 'מעשרות');
+    XLSX.writeFile(wb, 'מעשרות-גיבוי-' + todayIso() + '.xlsx');
+  } catch (e) { toast(e.message); }
+}
 function maaserHTML() {
   const m = S.maaser || {}, s = sums(S.txs), pct = (+S.boot.settings.maaser_percent || 10) / 100;
   const pays = S.txs.filter(t => t.type === 'maaser' && !t.flag).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
@@ -789,6 +839,7 @@ function maaserHTML() {
   <div class="panel"><div class="ph"><h2>על מה נתתי</h2><b>${M(total)}</b></div>
     ${pays.length ? `<p class="muted" style="margin:0 0 6px">לפי חודשים, מהראשון לאחרון. ליד כל תשלום מופיע הסכום המצטבר מתחילת השנה. לחיצה פותחת לעריכה.</p>${months}` : '<div class="empty">עדיין לא נרשמו מעשרות השנה</div>'}</div>
   <div class="panel"><div class="ph"><h2>לפי למי נתתי</h2></div>${Object.entries(byR).sort((a, b) => b[1].v - a[1].v).map(([n, r]) => `<div class="kv"><span>${esc(n)}<br><span class="muted">${r.n} תשלומים, ${total ? Math.round(r.v / total * 100) : 0}%</span></span><b>${M(r.v)}</b></div>`).join('') || '<div class="empty">אין</div>'}</div>
+  ${backupPanel()}
   <details class="panel"><summary style="cursor:pointer;font-weight:700">תרומות מהאשראי שלא נספרו במעשרות</summary>${safe(() => donationsPanel()) || '<div class="empty">אין</div>'}</details>
   <p class="muted" style="text-align:center">את רשימת ההכנסות, וסימון מה חייב במעשר, תמצא בלשונית "הכנסות".</p>`;
 }
