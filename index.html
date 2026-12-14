@@ -365,10 +365,27 @@ function showUpcoming() {
 }
 // החיוב הקרוב של כל כרטיס (בלי תשלומים של חודשים רחוקים יותר)
 // חיוב אשראי נחשב "ירד" רק כשהחיוב שלו הופיע בעו"ש (אותו סכום, עד 5 ימים מהתאריך). עד אז הוא עדיין נספר כ"עוד לא ירד"
+// עסקאות בודדות שהגיעו עם תאריך משלו (עסקה בתהליך, חיוב מיידי וכדומה) לא יורדות מהבנק לבד.
+// הן נכנסות לחיוב הקרוב של הכרטיס, ביום החיוב הקבוע שלו (היום בחודש שבו יורד רוב הסכום)
+function cardCycles() {
+  const raw = (S.boot.upcoming || []).map(u => ({ ...u })), day = {};
+  raw.forEach(c => { const k = c.source + '|' + c.account, d = +c.first.slice(8, 10); (day[k] = day[k] || {})[d] = (day[k][d] || 0) + (c.n || 1); });
+  const billDay = k => { const e = Object.entries(day[k] || {}).sort((a, b) => b[1] - a[1])[0]; return e ? +e[0] : null; };
+  const nextBill = (iso, bd) => { const t = isoToDate(iso); for (let k = 0; k < 3; k++) { const y = t.getFullYear(), m = t.getMonth() + k, last = new Date(y, m + 1, 0).getDate();
+    const d = dateToIso(new Date(y, m, Math.min(bd, last), 12)); if (d > iso) return d; } return iso; };
+  const out = {};
+  raw.forEach(c => { const k = c.source + '|' + c.account, bd = billDay(k), d = +c.first.slice(8, 10);
+    let first = c.first;
+    const hasMain = raw.some(x => x.source === c.source && x.account === c.account && x.first.slice(0, 7) === c.first.slice(0, 7) && +x.first.slice(8, 10) === bd);
+    if (bd && d !== bd && (hasMain || Math.abs(d - bd) > 3)) first = nextBill(c.first, bd); // לא ביום החיוב (בלי חיוב ראשי החודש, עד 3 ימים נחשב דחייה של סוף שבוע)
+    const key = k + '|' + first; if (!out[key]) out[key] = { source: c.source, account: c.account, first, s: 0, n: 0 };
+    out[key].s += c.s; out[key].n += c.n || 0; });
+  return Object.values(out).sort((a, b) => a.first.localeCompare(b.first));
+}
 function cycleStatus() {
   const bills = S.boot.bills || [], used = new Set(), near = (a, b) => Math.abs((isoToDate(a) - isoToDate(b)) / 864e5) <= 5;
   const eq = (bill, tot) => Math.abs(-bill.amount - tot) <= Math.max(1, Math.abs(tot) * 0.01);
-  const cyc = (S.boot.upcoming || []).map(u => ({ ...u }));
+  const cyc = cardCycles();
   cyc.forEach(c => { const b = bills.find(b => !used.has(b.id) && near(b.date, c.first) && eq(b, -c.s)); if (b) { used.add(b.id); c.paid = b; } });
   // חיוב אחד בבנק שמאחד כמה כרטיסים: מחפשים איזה צירוף של חיובי כרטיסים (סביב אותו תאריך) מסתכם בדיוק בסכום שירד
   bills.filter(b => !used.has(b.id)).forEach(b => {
@@ -396,6 +413,7 @@ const allCredit = () => cycleStatus().filter(c => !c.paid).reduce((a, c) => a + 
 function cycleLabel(src, acc, d) { // לתוויות במסך הכרטיסים
   if (d > todayIso()) return 'יורד';
   const c = cycleStatus().find(c => c.source === src && c.account === acc && c.first === d);
+  if (!c && (S.boot.upcoming || []).some(u => u.source === src && u.account === acc && u.first === d)) return 'עוד לא ירד'; // עסקה בודדת שתיכנס לחיוב הבא
   return c && !c.paid ? 'עוד לא ירד' : 'ירד';
 }
 function cardLabel(src, acc) { const m = accMeta()[src + '|' + acc]; return (m && m.label) || `${SRC_NAME[src] || src} ${String(acc || '').slice(-4)}`; }
@@ -496,7 +514,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '14.12.26-ג';
+const APP_VERSION = '14.12.26-ד';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
