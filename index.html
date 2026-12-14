@@ -466,7 +466,7 @@ function render() {
   if (!S.boot) { root.innerHTML = '<div class="login"><h1>כספי הבית</h1><p class="muted">טוען…</p></div>'; return; }
   const ms = yearMonths(S.hy);
   if (!S.month || !ms.includes(S.month)) { const cur = hMonth(todayIso()); S.month = ms.includes(cur) && hparts(todayIso()).y === S.hy ? cur : ms[0]; }
-  const views = { home: homeHTML, month: monthViewHTML, income: incomeViewHTML, reports: reportsHTML, list: listHTML, maaser: maaserHTML, check: checkHTML, obl: oblHTML, ledger: ledgerHTML, cards: cardsHTML, settings: settingsHTML };
+  const views = { home: homeHTML, month: monthViewHTML, income: incomeViewHTML, reports: reportsHTML, list: listHTML, maaser: maaserHTML, check: checkHTML, obl: oblHTML, ledger: ledgerHTML, cards: cardsHTML, settings: settingsHTML, bridge: bridgeHTML };
   const v = views[S.view] ? S.view : 'home';
   root.innerHTML = `<div class="wrap">${heroHTML(v === 'home')}${views[v]()}</div>
   <nav class="bn"><div class="in">
@@ -491,6 +491,7 @@ function heroHTML(full) {
   const top = `<div class="htop"><div class="t">כספי הבית</div>
       <button class="ib ${S.syncing ? 'spin' : ''}" onclick="bridgeUpdate()" title="עדכון מהבנק ומהאשראי" aria-label="עדכון מהבנק"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 01-15.5 6.2M3 12A9 9 0 0118.5 5.8"/><path d="M18.5 2v3.8h-3.8M5.5 22v-3.8h3.8"/></svg></button>
       <button class="ib" onclick="showAccDetails()" title="פרטי חשבון להעתקה" aria-label="פרטי חשבון"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg></button>
+      <button class="ib" onclick="go('bridge')" title="הגשר: חיבור לבנק, הורדה ומדריך" aria-label="גשר לבנק"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 01-10 0zM12 16v5"/></svg></button>
       <button class="ib" onclick="lockNow()" title="נעילה (צריך סיסמה כדי להיכנס שוב)" aria-label="נעילה"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 018 0v3"/></svg></button>
       <button class="ib" onclick="go('settings')" title="הגדרות" aria-label="הגדרות"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M2.5 12h3M18.5 12h3M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></svg></button></div>`;
   if (!full) return `<div class="hero" style="padding-bottom:14px">${top}${S.progress ? `<div class="upd">מעדכן מהבנק ${S.progress.percent}%</div>` : S.syncMsg ? `<div class="upd">${S.syncMsg}</div>` : ''}</div>`;
@@ -526,7 +527,7 @@ async function doSignup(e) {
   try { await afterLogin(await api('/api/signup', { method: 'POST', body: { username: user, password: pw, code: ($('#scode') || {}).value || '' } }), user); toast('המשתמש נפתח. ברוך הבא!'); } catch (err) { toast(err.message); }
 }
 // ---------- המשתמש שלי: מפתח לגשר, סיסמה ----------
-async function loadMe() { if (S.meLoading) return; S.meLoading = true; try { S.me = await api('/api/me'); } catch { S.me = false; } S.meLoading = false; if (S.view === 'settings' && !$('#mbg')) render(); }
+async function loadMe() { if (S.meLoading) return; S.meLoading = true; try { S.me = await api('/api/me'); } catch { S.me = false; } S.meLoading = false; if ((S.view === 'settings' || S.view === 'bridge') && !$('#mbg')) render(); }
 function meHTML() {
   const m = S.me;
   if (m === false) return `<div class="panel"><div class="ph"><h2>המשתמש שלי</h2><button class="l" onclick="logout()">יציאה</button></div><div class="muted">צריך לעדכן את ה-Worker לגרסה החדשה כדי לראות את המפתח האישי.</div></div>`;
@@ -541,6 +542,37 @@ function meHTML() {
       <input id="opw" type="password" placeholder="סיסמה נוכחית" style="margin-top:8px"><input id="npw" type="password" placeholder="סיסמה חדשה" style="margin-top:8px">
       <button class="btn sm" style="margin-top:8px" onclick="chPass()">שמירה</button></details>`}
     ${m.admin ? `<details style="margin-top:10px" ontoggle="if(this.open)loadUsers()"><summary style="cursor:pointer">משתמשים נוספים</summary><div id="usersList" class="muted">טוען…</div></details>` : ''}</div>`;
+}
+// ---------- גשר: הורדה, מדריך ומצב ----------
+const BRIDGE_ZIP = 'kaspei-bayit-bridge.zip';
+async function bridgeCheck() { S.bridgeSt = (await bridgeStatus(1500)) || false; if (S.view === 'bridge' && !$('#mbg')) render(); }
+function bridgeHTML() {
+  if (S.bridgeSt === undefined) bridgeCheck();
+  if (S.me === undefined || S.me === null) loadMe();
+  const st = S.bridgeSt, m = S.me;
+  const step = (n, t, body) => `<div style="display:flex;gap:12px;margin:14px 0"><div style="flex:none;width:30px;height:30px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700">${n}</div><div style="min-width:0;flex:1"><b style="font-size:16px">${t}</b><div style="margin-top:4px;line-height:1.7">${body}</div></div></div>`;
+  const status = st === undefined ? '<span class="muted">בודק אם הגשר רץ במחשב הזה…</span>'
+    : st ? `<b style="color:var(--pos)">✓ הגשר רץ במחשב הזה</b> <span class="muted">(גרסה ${st.version || '?'}, ${st.accounts ? st.accounts.length : 0} חשבונות${st.configured ? '' : ', עוד לא הודבק מפתח'})</span>`
+    : '<b style="color:var(--red)">הגשר לא רץ במחשב הזה</b> <span class="muted">(אם עוד לא התקנת, זה הזמן. אם התקנת, הרץ את update.bat)</span>';
+  return `<div class="panel"><div class="ph"><h2>הגשר: חיבור לבנק ולאשראי</h2></div>
+    <p style="margin:0 0 10px;line-height:1.7">הגשר הוא תוכנה קטנה שרצה על המחשב שלך (Windows). הוא נכנס בשבילך לאתר הבנק ולאתרי כרטיסי האשראי, מושך את התנועות ושולח אותן למשתמש שלך כאן. <b>הסיסמאות לבנק נשמרות רק במחשב שלך</b> ולא נשלחות לשום מקום.</p>
+    <div style="padding:10px 12px;border-radius:12px;background:var(--bg)">${status} <a href="#" onclick="S.bridgeSt=undefined;render();return false" style="margin-inline-start:8px">בדוק שוב</a></div>
+    <a class="btn" style="display:block;text-align:center;margin-top:14px;text-decoration:none" href="${BRIDGE_ZIP}" download>⬇ הורדת הגשר (קובץ zip)</a></div>
+  <div class="panel"><div class="ph"><h2>התקנה, צעד אחר צעד</h2></div>
+    ${step(1, 'מורידים ופורסים', `לוחצים על "הורדת הגשר" למעלה. בתיקיית ההורדות: קליק ימני על הקובץ ← "חלץ הכל". את התיקייה <b>kaspei-bayit-bridge</b> מעבירים למקום קבוע, <b>בנתיב בלי עברית</b>, למשל <code>C:\kaspei-bayit-bridge</code>.`)}
+    ${step(2, 'מתקינים', `בתוך התיקייה לוחצים פעמיים על <b>install.bat</b>.<br>• אם Node.js לא מותקן, הקובץ מתקין אותו ומבקש להריץ את install.bat <b>שוב</b>.<br>• ההתקנה מורידה גם דפדפן פנימי בשביל הגשר, ולכן לוקחת כמה דקות.<br>• אם Windows מציג "Windows הגן על המחשב", לוחצים "מידע נוסף" ← "הפעל בכל זאת".<br>• בסוף נפתח לבד דף ההגדרות של הגשר: <a href="http://127.0.0.1:17345" target="_blank">http://127.0.0.1:17345</a>`)}
+    ${step(3, 'מדביקים את המפתח האישי', `זה המפתח שמחבר את הגשר למשתמש שלך:
+      <div style="display:flex;gap:8px;margin:8px 0"><input id="myKey" readonly value="${esc(m && m.import_key || '')}" style="direction:ltr;font-family:monospace" onclick="this.select()"><button class="btn sm" onclick="copyKey()">העתקה</button></div>
+      בדף ההגדרות של הגשר מדביקים אותו בשדה <b>IMPORT_KEY</b> ← <b>שמור</b> ← <b>"בדוק חיבור ל-Worker"</b>. צריך להופיע ✓.`)}
+    ${step(4, 'מוסיפים את הבנק ואת כרטיסי האשראי', `באותו דף: בוחרים את הבנק או את חברת האשראי (כאל, מקס, ישראכרט...) וממלאים את פרטי הכניסה <b>כמו באתר שלהם</b>. מוסיפים חשבון לכל בנק ולכל חברת אשראי.`)}
+    ${step(5, 'מעדכנים בפעם הראשונה', `לוחצים <b>"עדכן עכשיו"</b> בדף הגשר. בפעם הראשונה כדאי לסמן <b>"הצג את הדפדפן"</b> כדי לראות שההתחברות לבנק עוברת. אחרי שזה עובד, אפשר לבטל את הסימון.`)}
+    ${step(6, 'מכאן והלאה: מהאתר', `לוחצים 🔄 למעלה באתר, והכול מתעדכן. בפעם הראשונה כרום עשוי לשאול <b>"לאפשר גישה לרשת המקומית?"</b> או "לפתוח את kaspeibayit?": מאשרים (אפשר לסמן "תמיד"). הגשר עולה לבד עם Windows, ברקע ובלי חלון. כשפותחים את האתר במחשב הזה, ועברו יותר מ-6 שעות מהעדכון האחרון, הוא מעדכן לבד.`)}</div>
+  <div class="panel"><div class="ph"><h2>אם משהו לא עובד</h2></div>
+    <div class="kv"><span><b>"ה-Worker החזיר שגיאה: לא מחובר"</b><br><span class="muted">המפתח בגשר לא נכון. מעתיקים אותו שוב מכאן (שלב 3) ומדביקים בגשר.</span></span></div>
+    <div class="kv"><span><b>"הגשר לא עלה"</b><br><span class="muted">מריצים פעם אחת את update.bat מתיקיית הגשר. אם זה לא עוזר: start-visible.bat מפעיל אותו עם חלון, ושם רואים מה השגיאה.</span></span></div>
+    <div class="kv"><span><b>בנק מסוים נכשל</b><br><span class="muted">בודקים בדף הגשר שהפרטים נכונים, ומעדכנים עם "הצג את הדפדפן" כדי לראות איפה ההתחברות נתקעת. לפעמים הבנק מבקש אישור חד פעמי באתר שלו.</span></span></div>
+    <div class="kv"><span><b>עדכון מהטלפון</b><br><span class="muted">העדכון מהבנק עובד רק מהמחשב שהגשר מותקן עליו. מהטלפון רואים ומסווגים את מה שכבר נמשך.</span></span></div>
+    <div class="kv"><span><b>קבצים בתיקיית הגשר</b><br><span class="muted">stop.bat עוצר את הגשר · update.bat מפעיל אותו מחדש · start-visible.bat מפעיל עם חלון לבדיקות · bridge.log יומן</span></span></div></div>`;
 }
 function copyKey() { const i = $('#myKey'); i.select(); try { navigator.clipboard.writeText(i.value); } catch { document.execCommand('copy'); } toast('המפתח הועתק'); }
 async function newKey() { if (!confirm('להחליף מפתח? הגשר יפסיק לעבוד עד שתדביק בו את המפתח החדש.')) return; try { const d = await api('/api/me/new-key', { method: 'POST' }); S.me.import_key = d.import_key; render(); toast('נוצר מפתח חדש'); } catch (e) { toast(e.message); } }
@@ -577,7 +609,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '14.12.26-ז';
+const APP_VERSION = '14.12.26-ח';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -910,7 +942,7 @@ async function bridgeUpdate() {
     for (let i = 0; i < 20 && !st && !S.syncStop; i++) { await new Promise(r => setTimeout(r, 1500)); st = await bridgeStatus(1200); }
   }
   if (S.syncStop) return;
-  if (!st) { S.syncing = false; S.syncMsg = 'הגשר לא עלה. במחשב שהגשר מותקן עליו, הרץ פעם אחת את update.bat מתיקיית הגשר.'; render(); return; }
+  if (!st) { S.syncing = false; S.syncMsg = 'הגשר לא עלה. אם הוא עוד לא מותקן במחשב הזה, יש הורדה ומדריך בלשונית "גשר" (סמל התקע למעלה). אם הוא מותקן, הרץ פעם אחת את update.bat מתיקיית הגשר.'; render(); return; }
   if (!st.accounts || !st.accounts.length) { S.syncing = false; S.syncMsg = 'לא הוגדרו חשבונות בגשר'; render(); return; }
   S.syncMsg = 'מתחבר לבנק ולאשראי…'; render();
   if (S.syncStop) return;
