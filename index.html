@@ -457,7 +457,7 @@ function heroHTML(full) {
         const ei = expInc(), eb = ei.filter(x => incToBank(x.r)).reduce((a, x) => a + x.r.amount, 0);
         return (sum ? `<div>הוראות קבע עד ${gDate(u.end)}<b class="num">₪${fmt0(sum)}</b></div><div>אחרי האשראי וההוראות<b>${M0(b.after - sum)}</b></div>` : `<div>אחרי האשראי<b>${M0(b.after)}</b></div>`)
           + (eb ? `<div>הכנסות עד סוף החודש<b class="num">₪${fmt0(eb)}</b></div><div style="font-weight:700">משוער אחרי ההכנסות<b>${M0(b.after - sum + eb)}</b></div>` : ''); })()}${b.hasSav ? `<div>בחסכונות<b>${M0(b.savings)}</b></div>` : ''}${b.ledger.map(a => `<div>${esc(accLabel(a))} (הפקדות)<b>${M0(a.balance)}</b></div>`).join('')}${cashKnown() ? `<div>מזומן<b>${M0(cashStatus().wallet)}</b></div>` : ''}</div>
-      ${S.progress ? progressHTML() : `<div class="upd">${S.syncMsg ? S.syncMsg : 'עודכן ' + ago(b.upd) + (nextCycles().some(c => c.overdue && staleFor(c.first)) ? '. חיובי אשראי היו אמורים לרדת אחרי העדכון, לחץ 🔄 כדי לראות אם ירדו' : '')}</div>`}`
+      ${S.progress ? progressHTML() : `<div class="upd">${S.syncing ? (S.syncMsg || '') + '<br>' + stopBtn() : S.syncMsg ? S.syncMsg : 'עודכן ' + ago(b.upd) + (nextCycles().some(c => c.overdue && staleFor(c.first)) ? '. חיובי אשראי היו אמורים לרדת אחרי העדכון, לחץ 🔄 כדי לראות אם ירדו' : '')}</div>`}`
     : `<div class="bal-l">בחשבון עכשיו</div><div style="font-size:20px;font-weight:700;margin-top:4px">לחץ על כפתור העדכון כדי לראות את היתרה</div>${S.progress ? progressHTML() : S.syncMsg ? `<div class="upd">${S.syncMsg}</div>` : ''}`;
   return `<div class="hero">${top}${bal}</div>`;
 }
@@ -494,7 +494,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '14.12.26-א';
+const APP_VERSION = '14.12.26-ב';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -817,18 +817,20 @@ async function bridgeStatus(ms) {
 }
 async function bridgeUpdate() {
   if (S.syncing) return;
-  S.syncing = true; S.syncMsg = 'בודק את הגשר…'; go('home');
+  S.syncing = true; S.syncStop = false; S.syncMsg = 'בודק את הגשר…'; go('home');
   let st = await bridgeStatus();
   if (!st) {
     // הגשר לא רץ: מבקשים מ-Windows להפעיל אותו (בפעם הראשונה הדפדפן ישאל אם לפתוח, אפשר לסמן "תמיד")
     S.syncMsg = 'מפעיל את הגשר במחשב…'; render();
     const fr = document.createElement('iframe'); fr.style.display = 'none'; fr.src = 'kaspeibayit://start'; document.body.appendChild(fr);
     setTimeout(() => fr.remove(), 3000);
-    for (let i = 0; i < 20 && !st; i++) { await new Promise(r => setTimeout(r, 1500)); st = await bridgeStatus(1200); }
+    for (let i = 0; i < 20 && !st && !S.syncStop; i++) { await new Promise(r => setTimeout(r, 1500)); st = await bridgeStatus(1200); }
   }
+  if (S.syncStop) return;
   if (!st) { S.syncing = false; S.syncMsg = 'הגשר לא עלה. במחשב שהגשר מותקן עליו, הרץ פעם אחת את update.bat מתיקיית הגשר.'; render(); return; }
   if (!st.accounts || !st.accounts.length) { S.syncing = false; S.syncMsg = 'לא הוגדרו חשבונות בגשר'; render(); return; }
   S.syncMsg = 'מתחבר לבנק ולאשראי…'; render();
+  if (S.syncStop) return;
   try {
     if ((st.version || 0) >= 5) {
       const r = await fetch(BRIDGE + '/api/scrape', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"async":true}' });
@@ -837,13 +839,23 @@ async function bridgeUpdate() {
     }
     const r = await fetch(BRIDGE + '/api/scrape', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     const d = await r.json(); if (!r.ok) throw new Error(d.error || 'שגיאה');
+    if (S.syncStop) return reloadAll();
     await finishSync(d.results, st);
-  } catch (e) { S.syncing = false; S.syncMsg = esc(e.message); render(); }
+  } catch (e) { if (S.syncStop) return; S.syncing = false; S.syncMsg = esc(e.message); render(); }
 }
+// עצירה: מפסיקים לחכות לעדכון. אם הגשר כבר התחבר לבנק, הוא מסיים ברקע ושומר את מה שמשך
+function stopSync() {
+  S.syncStop = true; S.syncing = false; S.progress = null; autoAt = Date.now();
+  try { sessionStorage.setItem('kb_nosync', String(Date.now())); } catch {}
+  S.syncMsg = 'העדכון נעצר. אם הגשר כבר התחבר לבנק, הוא יסיים ברקע במחשב והתנועות ייכנסו בפעם הבאה שתפתח את האתר.'; render();
+  setTimeout(() => { if (S.syncMsg.startsWith('העדכון נעצר')) { S.syncMsg = ''; if (S.view === 'home' && !$('#mbg')) render(); } }, 12000);
+}
+const stopBtn = () => `<button class="btn sm" style="margin-top:8px;background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.4)" onclick="stopSync()">⏹ עצור עדכון</button>`;
 // שואל את הגשר כל שנייה וחצי מה המצב, עד שמסיים. ממשיך גם אחרי רענון של הדף
 async function pollProgress(st) {
-  S.syncing = true;
+  S.syncing = true; S.syncStop = false;
   for (;;) {
+    if (S.syncStop) return;
     let pr = null;
     try { pr = await (await fetch(BRIDGE + '/api/progress')).json(); } catch {}
     if (!pr) { S.syncing = false; S.progress = null; S.syncMsg = 'הקשר עם הגשר נותק'; render(); return; }
@@ -852,6 +864,7 @@ async function pollProgress(st) {
     const bar = $('#syncbar');
     if (bar && S.view === 'home') bar.outerHTML = progressHTML(); else if (S.view === 'home') render();
     await new Promise(r => setTimeout(r, 1500));
+    if (S.syncStop) return;
   }
 }
 function progressHTML() {
@@ -860,7 +873,7 @@ function progressHTML() {
   return `<div id="syncbar" style="margin-top:12px">
     <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:600"><span>מעדכן מהבנק ומהאשראי</span><span class="num">${p.percent}%</span></div>
     <div style="height:8px;border-radius:4px;background:rgba(255,255,255,.25);margin:6px 0;overflow:hidden"><div style="height:100%;width:${p.percent}%;background:#fff;border-radius:4px;transition:width .6s"></div></div>
-    <div style="font-size:12.5px;opacity:.85">${p.accounts.map(a => `${esc(a.label)}: ${esc(a.stage)} ${a.percent}%`).join(' · ')}<br>עברו ${m ? m + ' דקות ו-' : ''}${sec} שניות</div></div>`;
+    <div style="font-size:12.5px;opacity:.85">${p.accounts.map(a => `${esc(a.label)}: ${esc(a.stage)} ${a.percent}%`).join(' · ')}<br>עברו ${m ? m + ' דקות ו-' : ''}${sec} שניות</div>${stopBtn()}</div>`;
 }
 async function finishSync(results, st) {
   const bad = results.filter(x => x && !x.ok), added = results.reduce((a, x) => a + ((x && x.added) || 0), 0);
@@ -874,6 +887,8 @@ async function finishSync(results, st) {
 }
 // בטעינת הדף: אם עדכון כבר רץ בגשר, ממשיכים להציג את ההתקדמות
 async function resumeSync() {
+  let ns = 0; try { ns = +sessionStorage.getItem('kb_nosync') || 0; } catch {}
+  if (Date.now() - ns < 15 * 6e4) return;
   const st = await bridgeStatus(800);
   if (st && st.running && (st.version || 0) >= 5) { S.syncing = true; pollProgress(st); }
 }
@@ -1185,7 +1200,8 @@ render();
 // עדכון אוטומטי: כשפותחים את האתר במחשב שהגשר רץ עליו, ועבר יותר מ-6 שעות מהעדכון האחרון
 let autoAt = 0;
 async function autoSync() {
-  if (!S.token || S.syncing || !S.boot || Date.now() - autoAt < 30 * 6e4) return; autoAt = Date.now();
+  let ns = 0; try { ns = +sessionStorage.getItem('kb_nosync') || 0; } catch {}
+  if (!S.token || S.syncing || !S.boot || Date.now() - autoAt < 30 * 6e4 || Date.now() - ns < 3 * 36e5) return; autoAt = Date.now();
   const b = (S.boot.accounts || []).map(a => a.updated_at).sort().pop();
   if (b && Date.now() - new Date(String(b).replace(' ', 'T') + (String(b).includes('Z') ? '' : 'Z')) < 6 * 36e5) return;
   const st = await bridgeStatus(1500); if (st && !st.running && st.accounts && st.accounts.length) bridgeUpdate();
