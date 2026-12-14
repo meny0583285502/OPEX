@@ -391,6 +391,8 @@ function nextCycles() {
     if (c.first <= today) { c.overdue = true; out.push(c); } else if (!future[k] && c.first <= monthEnd()) { future[k] = 1; out.push(c); } });
   return out;
 }
+// כל האשראי שעוד לא ירד, כולל תשלומים לחודשים הבאים
+const allCredit = () => cycleStatus().filter(c => !c.paid).reduce((a, c) => a + c.s, 0);
 function cycleLabel(src, acc, d) { // לתוויות במסך הכרטיסים
   if (d > todayIso()) return 'יורד';
   const c = cycleStatus().find(c => c.source === src && c.account === acc && c.first === d);
@@ -413,7 +415,7 @@ function bankBalance() {
 }
 // מתי עודכנו לאחרונה נתוני הבנק (תאריך), ואם הנתונים ישנים מחיוב שהיה אמור לרדת
 function bankUpdIso() { const b = (S.boot.accounts || []).filter(a => !CARD_SOURCES.includes(a.source)).map(a => a.updated_at).sort().pop(); return b ? dateToIso(new Date(String(b).replace(' ', 'T') + (String(b).includes('Z') || String(b).includes('+') ? '' : 'Z'))) : null; }
-const staleFor = d => { const u = bankUpdIso(); return u && u <= d; };
+const staleFor = d => { const u = bankUpdIso(); return u && u < d; };
 function ago(iso) { const min = Math.round((Date.now() - new Date(iso)) / 6e4); if (min < 2) return 'עכשיו'; if (min < 60) return `לפני ${min} דקות`; const h = Math.round(min / 60); if (h < 24) return `לפני ${h} שעות`; return `לפני ${Math.round(h / 24)} ימים`; }
 
 // ---------- מסגרת ----------
@@ -453,7 +455,7 @@ function heroHTML(full) {
   if (!full) return `<div class="hero" style="padding-bottom:14px">${top}${S.progress ? `<div class="upd">מעדכן מהבנק ${S.progress.percent}%</div>` : S.syncMsg ? `<div class="upd">${S.syncMsg}</div>` : ''}</div>`;
   const bal = b ? `<div class="bal-l">בחשבון עכשיו</div><div class="bal">${M0(b.total)}</div>
       ${b.many ? `<div class="upd" style="margin-top:2px">${b.many.map(a => `${esc(accLabel(a))}: ${M0(a.balance)}`).join(' | ')}</div>` : ''}
-      <div class="bal-sub" style="cursor:pointer" onclick="showUpcoming()" title="פירוט"><div onclick="event.stopPropagation();go('cards')" title="פירוט כרטיסי האשראי" style="text-decoration:underline dotted">אשראי שעוד לא ירד<b class="num">₪${fmt0(-b.upcoming)}</b></div>${(() => { const u = upcomingRecurring(); const sum = u.reduce((a, x) => a + x.r.amount, 0);
+      <div class="bal-sub" style="cursor:pointer" onclick="showUpcoming()" title="פירוט"><div onclick="event.stopPropagation();go('cards')" title="כל מה שעוד לא ירד מהאשראי, כולל תשלומים לחודשים הבאים" style="text-decoration:underline dotted">כל האשראי שעוד לא ירד<b class="num">₪${fmt0(-allCredit())}</b></div><div style="text-decoration:underline dotted" title="מה שיורד מהחשבון עד סוף החודש">אשראי עד ${gDate(monthEnd())}<b class="num">₪${fmt0(-b.upcoming)}</b></div>${(() => { const u = upcomingRecurring(); const sum = u.reduce((a, x) => a + x.r.amount, 0);
         const ei = expInc(), eb = ei.filter(x => incToBank(x.r)).reduce((a, x) => a + x.r.amount, 0);
         return (sum ? `<div>הוראות קבע עד ${gDate(u.end)}<b class="num">₪${fmt0(sum)}</b></div><div>אחרי האשראי וההוראות<b>${M0(b.after - sum)}</b></div>` : `<div>אחרי האשראי<b>${M0(b.after)}</b></div>`)
           + (eb ? `<div>הכנסות עד סוף החודש<b class="num">₪${fmt0(eb)}</b></div><div style="font-weight:700">משוער אחרי ההכנסות<b>${M0(b.after - sum + eb)}</b></div>` : ''); })()}${b.hasSav ? `<div>בחסכונות<b>${M0(b.savings)}</b></div>` : ''}${b.ledger.map(a => `<div>${esc(accLabel(a))} (הפקדות)<b>${M0(a.balance)}</b></div>`).join('')}${cashKnown() ? `<div>מזומן<b>${M0(cashStatus().wallet)}</b></div>` : ''}</div>
@@ -494,7 +496,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '14.12.26-ב';
+const APP_VERSION = '14.12.26-ג';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
