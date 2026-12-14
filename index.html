@@ -513,7 +513,23 @@ function heroHTML(full) {
           + (eb ? `<div>הכנסות עד סוף החודש<b class="num">₪${fmt0(eb)}</b></div><div style="font-weight:700">משוער אחרי ההכנסות<b>${M0(b.after - sum + eb)}</b></div>` : ''); })()}${b.hasSav ? `<div>בחסכונות<b>${M0(b.savings)}</b></div>` : ''}${b.ledger.map(a => `<div>${esc(accLabel(a))} (הפקדות)<b>${M0(a.balance)}</b></div>`).join('')}${cashKnown() ? `<div>מזומן<b>${M0(cashStatus().wallet)}</b></div>` : ''}</div>
       ${S.progress ? progressHTML() : `<div class="upd">${S.syncing ? (S.syncMsg || '') + '<br>' + stopBtn() : S.syncMsg ? S.syncMsg : 'עודכן ' + ago(b.upd) + (nextCycles().some(c => c.overdue && staleFor(c.first)) ? '. חיובי אשראי היו אמורים לרדת אחרי העדכון, לחץ 🔄 כדי לראות אם ירדו' : '')}</div>`}`
     : `<div class="bal-l">בחשבון עכשיו</div><div style="font-size:20px;font-weight:700;margin-top:4px">לחץ על כפתור העדכון כדי לראות את היתרה</div>${S.progress ? progressHTML() : S.syncMsg ? `<div class="upd">${S.syncMsg}</div>` : ''}`;
+  if (b && !S.syncing) setTimeout(pushSummary, 1500);
   return `<div class="hero">${top}${bal}</div>`;
+}
+// סיכום לווידג'ט בטלפון: נשמר בשרת כשהמספרים משתנים (לכל היותר פעם בדקה)
+function widgetSummary() {
+  const b = bankBalance(); if (!b) return null;
+  const u = upcomingRecurring(), sum = u.reduce((a, x) => a + x.r.amount, 0);
+  const ei = expInc(), eb = ei.filter(x => incToBank(x.r)).reduce((a, x) => a + x.r.amount, 0);
+  return { balance: Math.round(b.total), credit_month: Math.round(-b.upcoming), credit_all: Math.round(-allCredit()), standing: Math.round(sum),
+    after: Math.round(b.after - sum), incomes: Math.round(eb), cash: cashKnown() ? Math.round(cashStatus().wallet) : null,
+    month_end: gDate(monthEnd()), bank_updated: b.upd || null };
+}
+let lastSum = '', lastSumAt = 0;
+function pushSummary() {
+  try { const w = widgetSummary(); if (!w) return; const j = JSON.stringify(w);
+    if (j === lastSum || Date.now() - lastSumAt < 60000) return; lastSum = j; lastSumAt = Date.now();
+    api('/api/summary', { method: 'PUT', body: w }).catch(() => {}); } catch (e) {}
 }
 // כניסה והרשמה: כל משתמש רואה רק את הנתונים שלו
 function loginHTML() {
@@ -619,7 +635,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '14.12.26-יא';
+const APP_VERSION = '14.12.26-יב';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
