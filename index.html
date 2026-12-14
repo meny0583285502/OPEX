@@ -571,7 +571,7 @@ function meHTML() {
 }
 // ---------- גשר: הורדה, מדריך ומצב ----------
 const BRIDGE_ZIP = 'kaspei-bayit-bridge.zip';
-async function bridgeCheck() { S.bridgeSt = (await bridgeStatus(1500)) || false; if (S.view === 'bridge' && !$('#mbg')) render(); }
+async function bridgeCheck() { S.bridgeSt = isPhone() ? false : ((await bridgeStatus(1500)) || false); try { S.remoteSt = await api('/api/sync-status'); } catch { S.remoteSt = null; } if (S.view === 'bridge' && !$('#mbg')) render(); }
 function bridgeHTML() {
   if (S.bridgeSt === undefined) bridgeCheck();
   if (S.me === undefined || S.me === null) loadMe();
@@ -582,7 +582,11 @@ function bridgeHTML() {
     : '<b style="color:var(--red)">הגשר לא רץ במחשב הזה</b> <span class="muted">(אם עוד לא התקנת, זה הזמן. אם התקנת, הרץ את update.bat)</span>';
   return `<div class="panel"><div class="ph"><h2>הגשר: חיבור לבנק ולאשראי</h2></div>
     <p style="margin:0 0 10px;line-height:1.7">הגשר הוא תוכנה קטנה שרצה על המחשב שלך (Windows). הוא נכנס בשבילך לאתר הבנק ולאתרי כרטיסי האשראי, מושך את התנועות ושולח אותן למשתמש שלך כאן. <b>הסיסמאות לבנק נשמרות רק במחשב שלך</b> ולא נשלחות לשום מקום.</p>
-    <div style="padding:10px 12px;border-radius:12px;background:var(--bg)">${status} <a href="#" onclick="S.bridgeSt=undefined;render();return false" style="margin-inline-start:8px">בדוק שוב</a></div>
+    <div style="padding:10px 12px;border-radius:12px;background:var(--bg)">${isPhone() ? '' : status + '<br>'}${(() => { const r = S.remoteSt; if (!r) return '';
+      const sch = r.info && r.info.schedule ? ` · עדכון אוטומטי: ${esc(r.info.schedule)}` : '';
+      return r.online ? `<b style="color:var(--pos)">✓ הגשר במחשב מחובר</b> <span class="muted">(אפשר לעדכן גם מהטלפון${sch})</span>`
+        : `<b style="color:var(--red)">הגשר במחשב לא מחובר כרגע</b> <span class="muted">${r.seen ? '(נראה לאחרונה ' + ago(new Date(r.seen).toISOString()) + ')' : '(עדיין לא התחבר. צריך גשר בגרסה 6)'}</span>`; })()}
+      <a href="#" onclick="S.bridgeSt=undefined;render();return false" style="margin-inline-start:8px">בדוק שוב</a></div>
     <a class="btn" style="display:block;text-align:center;margin-top:14px;text-decoration:none" href="${BRIDGE_ZIP}" download>⬇ הורדת הגשר (קובץ zip)</a></div>
   <div class="panel"><div class="ph"><h2>📱 אפליקציה לטלפון (אנדרואיד) עם ווידג'ט</h2></div>
     <p style="margin:0;line-height:1.7">האפליקציה פותחת את כספי הבית במסך מלא, ומוסיפה ווידג'ט למסך הבית: יתרה, אשראי עד סוף החודש, אחרי האשראי וההוראות, ומזומן.
@@ -598,7 +602,8 @@ function bridgeHTML() {
       בדף ההגדרות של הגשר מדביקים אותו בשדה <b>IMPORT_KEY</b> ← <b>שמור</b> ← <b>"בדוק חיבור ל-Worker"</b>. צריך להופיע ✓.`)}
     ${step(4, 'מוסיפים את הבנק ואת כרטיסי האשראי', `באותו דף: בוחרים את הבנק או את חברת האשראי (כאל, מקס, ישראכרט...) וממלאים את פרטי הכניסה <b>כמו באתר שלהם</b>. מוסיפים חשבון לכל בנק ולכל חברת אשראי.`)}
     ${step(5, 'מעדכנים בפעם הראשונה', `לוחצים <b>"עדכן עכשיו"</b> בדף הגשר. בפעם הראשונה כדאי לסמן <b>"הצג את הדפדפן"</b> כדי לראות שההתחברות לבנק עוברת. אחרי שזה עובד, אפשר לבטל את הסימון.`)}
-    ${step(6, 'מכאן והלאה: מהאתר', `לוחצים 🔄 למעלה באתר, והכול מתעדכן. בפעם הראשונה כרום עשוי לשאול <b>"לאפשר גישה לרשת המקומית?"</b> או "לפתוח את kaspeibayit?": מאשרים (אפשר לסמן "תמיד"). הגשר עולה לבד עם Windows, ברקע ובלי חלון. כשפותחים את האתר במחשב הזה, ועברו יותר מ-6 שעות מהעדכון האחרון, הוא מעדכן לבד.`)}</div>
+    ${step(6, 'עדכון אוטומטי ומהטלפון', `בדף ההגדרות של הגשר, בחלק "עדכון אוטומטי": כותבים באילו שעות לעדכן כל יום (למשל 07:00, 13:00, 20:00), ומסמנים "לאפשר עדכון מהטלפון". כך, כשלוחצים 🔄 בטלפון והמחשב דלוק, המחשב מעדכן מיד. אם המחשב כבוי, יופיע "הגשר לא עובד כרגע, אנא הפעל במחשב".`)}
+    ${step(7, 'מכאן והלאה: מהאתר', `לוחצים 🔄 למעלה באתר, והכול מתעדכן. בפעם הראשונה כרום עשוי לשאול <b>"לאפשר גישה לרשת המקומית?"</b> או "לפתוח את kaspeibayit?": מאשרים (אפשר לסמן "תמיד"). הגשר עולה לבד עם Windows, ברקע ובלי חלון. כשפותחים את האתר במחשב הזה, ועברו יותר מ-6 שעות מהעדכון האחרון, הוא מעדכן לבד.`)}</div>
   <div class="panel"><div class="ph"><h2>אם משהו לא עובד</h2></div>
     <div class="kv"><span><b>"ה-Worker החזיר שגיאה: לא מחובר"</b><br><span class="muted">המפתח בגשר לא נכון. מעתיקים אותו שוב מכאן (שלב 3) ומדביקים בגשר.</span></span></div>
     <div class="kv"><span><b>"הגשר לא עלה"</b><br><span class="muted">מריצים פעם אחת את update.bat מתיקיית הגשר. אם זה לא עוזר: start-visible.bat מפעיל אותו עם חלון, ושם רואים מה השגיאה.</span></span></div>
@@ -641,7 +646,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '14.12.26-יב';
+const APP_VERSION = '15.12.26-א';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -975,8 +980,30 @@ async function bankFile(inp) { const f = inp.files[0]; if (!f) return; try { con
 async function bridgeStatus(ms) {
   try { const ctl = new AbortController(); const h = setTimeout(() => ctl.abort(), ms || 2500); const r = await fetch(BRIDGE + '/api/status', { signal: ctl.signal }); clearTimeout(h); return await r.json(); } catch { return null; }
 }
+// טלפון / מחשב בלי גשר: מבקשים מהגשר שבמחשב לעדכן דרך השרת
+const isPhone = () => /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || document.documentElement.classList.contains('mob');
+async function remoteUpdate() {
+  S.syncing = true; S.syncStop = false; S.syncMsg = 'שולח בקשת עדכון למחשב…'; go('home');
+  let d; try { d = await api('/api/sync-request', { method: 'POST' }); } catch (e) { S.syncing = false; S.syncMsg = 'לא הצלחתי לבקש עדכון: ' + e.message; render(); return; }
+  if (!d.requested) {
+    S.syncing = false;
+    S.syncMsg = d.seen ? `הגשר לא עובד כרגע (נראה לאחרונה ${ago(new Date(d.seen).toISOString())}). אנא הפעל אותו במחשב, או הדלק את המחשב.` : 'הגשר לא עובד כרגע. אנא הפעל אותו במחשב (בגרסה 6 ומעלה, עם "עדכון מהטלפון" מסומן).';
+    render(); return;
+  }
+  const req = d.req, t0 = Date.now();
+  S.syncMsg = 'המחשב קיבל את הבקשה ומעדכן מהבנק… (בערך דקה)'; render();
+  while (!S.syncStop && Date.now() - t0 < 6 * 60000) {
+    await new Promise(r => setTimeout(r, 4000));
+    let x; try { x = await api('/api/sync-status'); } catch { continue; }
+    if (!x.taken || x.taken < req) { if (Date.now() - t0 > 75000) { S.syncing = false; S.syncMsg = 'הגשר במחשב לא הגיב לבקשה. כדאי לבדוק שהוא פועל.'; render(); return; } continue; }
+    S.syncMsg = 'המחשב מעדכן מהבנק… ' + Math.round((Date.now() - t0) / 1000) + ' שניות'; if (!$('#mbg')) render();
+    if (x.done && x.done >= x.taken) { await reloadAll(); S.syncing = false; S.syncMsg = 'עודכן מהמחשב. ' + (x.msg || ''); render(); setTimeout(() => { if (S.syncMsg.startsWith('עודכן מהמחשב')) { S.syncMsg = ''; if (!$('#mbg')) render(); } }, 15000); return; }
+  }
+  if (!S.syncStop) { S.syncing = false; S.syncMsg = 'העדכון לוקח יותר מהרגיל. הנתונים ייכנסו כשהמחשב יסיים.'; render(); }
+}
 async function bridgeUpdate() {
   if (S.syncing) return;
+  if (isPhone()) return remoteUpdate();
   S.syncing = true; S.syncStop = false; S.syncMsg = 'בודק את הגשר…'; go('home');
   let st = await bridgeStatus();
   if (!st) {
@@ -987,6 +1014,7 @@ async function bridgeUpdate() {
     for (let i = 0; i < 20 && !st && !S.syncStop; i++) { await new Promise(r => setTimeout(r, 1500)); st = await bridgeStatus(1200); }
   }
   if (S.syncStop) return;
+  if (!st) { try { const x = await api('/api/sync-status'); if (x.online) { S.syncing = false; return remoteUpdate(); } } catch {} }
   if (!st) { S.syncing = false; S.syncMsg = 'הגשר לא עלה. אם הוא עוד לא מותקן במחשב הזה, יש הורדה ומדריך בלשונית "גשר" (סמל התקע למעלה). אם הוא מותקן, הרץ פעם אחת את update.bat מתיקיית הגשר.'; render(); return; }
   if (!st.accounts || !st.accounts.length) { S.syncing = false; S.syncMsg = 'לא הוגדרו חשבונות בגשר'; render(); return; }
   S.syncMsg = 'מתחבר לבנק ולאשראי…'; render();
