@@ -179,7 +179,7 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
 async function api(path, opts = {}) {
   const r = await fetch(API + path, { method: opts.method || 'GET', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (S.token || '') }, body: opts.body ? JSON.stringify(opts.body) : undefined });
   const d = await r.json().catch(() => ({}));
-  if (r.status === 401 && path !== '/api/login') { S.token = null; lsSet('kb_token', null); render(); throw new Error('צריך להתחבר מחדש'); }
+  if (r.status === 401 && path !== '/api/login' && path !== '/api/signup') { S.token = null; lsSet('kb_token', null); render(); throw new Error('צריך להתחבר מחדש'); }
   if (!r.ok) throw new Error(d.error || 'שגיאה');
   return d;
 }
@@ -462,7 +462,7 @@ function ago(iso) { const min = Math.round((Date.now() - new Date(iso)) / 6e4); 
 // ---------- מסגרת ----------
 function render() {
   const root = $('#root');
-  if (!S.token) { root.innerHTML = loginHTML(); $('#pw').focus(); return; }
+  if (!S.token) { root.innerHTML = loginHTML(); ($('#un').value ? $('#pw') : $('#un')).focus(); return; }
   if (!S.boot) { root.innerHTML = '<div class="login"><h1>כספי הבית</h1><p class="muted">טוען…</p></div>'; return; }
   const ms = yearMonths(S.hy);
   if (!S.month || !ms.includes(S.month)) { const cur = hMonth(todayIso()); S.month = ms.includes(cur) && hparts(todayIso()).y === S.hy ? cur : ms[0]; }
@@ -504,8 +504,48 @@ function heroHTML(full) {
     : `<div class="bal-l">בחשבון עכשיו</div><div style="font-size:20px;font-weight:700;margin-top:4px">לחץ על כפתור העדכון כדי לראות את היתרה</div>${S.progress ? progressHTML() : S.syncMsg ? `<div class="upd">${S.syncMsg}</div>` : ''}`;
   return `<div class="hero">${top}${bal}</div>`;
 }
-function loginHTML() { return `<div class="login"><h1>כספי הבית</h1><form onsubmit="doLogin(event)"><input id="pw" type="password" autocomplete="current-password" placeholder="סיסמה"><button class="btn" style="width:100%;margin-top:12px">כניסה</button></form></div>`; }
-async function doLogin(e) { e.preventDefault(); try { const d = await api('/api/login', { method: 'POST', body: { password: $('#pw').value } }); S.token = d.token; lsSet('kb_token', d.token); touch(); render(); await reloadAll(); resumeSync(); autoSync(); } catch (err) { toast(err.message); } }
+// כניסה והרשמה: כל משתמש רואה רק את הנתונים שלו
+function loginHTML() {
+  const su = S.signup, u = lsGet('kb_user') || '';
+  return `<div class="login"><h1>כספי הבית</h1>
+    <div class="chips" style="justify-content:center;margin:6px 0 14px"><button class="chip ${su ? '' : 'on'}" onclick="S.signup=false;render()">כניסה</button><button class="chip ${su ? 'on' : ''}" onclick="S.signup=true;render();signupInfo()">משתמש חדש</button></div>
+    <form onsubmit="${su ? 'doSignup' : 'doLogin'}(event)">
+      <input id="un" autocomplete="username" placeholder="שם משתמש" value="${su ? '' : esc(u)}" style="margin-bottom:8px">
+      <input id="pw" type="password" autocomplete="${su ? 'new-password' : 'current-password'}" placeholder="סיסמה">
+      ${su ? `<input id="pw2" type="password" autocomplete="new-password" placeholder="סיסמה שוב" style="margin-top:8px">
+        <input id="scode" placeholder="קוד הצטרפות" style="margin-top:8px;${S.needCode ? '' : 'display:none'}">` : ''}
+      <button class="btn" style="width:100%;margin-top:12px">${su ? 'פתיחת משתמש' : 'כניסה'}</button></form>
+    ${su ? '<p class="muted" style="margin-top:12px">הנתונים שלך נשמרים במשתמש שלך בלבד. משתמשים אחרים לא רואים אותם.</p>' : ''}</div>`;
+}
+async function signupInfo() { try { const d = await api('/api/signup-info'); S.needCode = d.needCode; const c = $('#scode'); if (c) c.style.display = d.needCode ? '' : 'none'; } catch {} }
+async function afterLogin(d, user) { S.token = d.token; lsSet('kb_token', d.token); lsSet('kb_user', user || null); S.signup = false; S.me = null; touch(); render(); await reloadAll(); resumeSync(); autoSync(); }
+async function doLogin(e) { e.preventDefault(); const user = $('#un').value.trim(); try { await afterLogin(await api('/api/login', { method: 'POST', body: { username: user, password: $('#pw').value } }), user); } catch (err) { toast(err.message); } }
+async function doSignup(e) {
+  e.preventDefault(); const user = $('#un').value.trim(), pw = $('#pw').value;
+  if (pw !== $('#pw2').value) return toast('הסיסמאות לא זהות');
+  try { await afterLogin(await api('/api/signup', { method: 'POST', body: { username: user, password: pw, code: ($('#scode') || {}).value || '' } }), user); toast('המשתמש נפתח. ברוך הבא!'); } catch (err) { toast(err.message); }
+}
+// ---------- המשתמש שלי: מפתח לגשר, סיסמה ----------
+async function loadMe() { if (S.meLoading) return; S.meLoading = true; try { S.me = await api('/api/me'); } catch { S.me = false; } S.meLoading = false; if (S.view === 'settings' && !$('#mbg')) render(); }
+function meHTML() {
+  const m = S.me;
+  if (m === false) return `<div class="panel"><div class="ph"><h2>המשתמש שלי</h2><button class="l" onclick="logout()">יציאה</button></div><div class="muted">צריך לעדכן את ה-Worker לגרסה החדשה כדי לראות את המפתח האישי.</div></div>`;
+  if (!m) { loadMe(); return `<div class="panel"><div class="ph"><h2>המשתמש שלי</h2></div><div class="muted">טוען…</div></div>`; }
+  return `<div class="panel"><div class="ph"><h2>המשתמש שלי: ${esc(m.username)}</h2><button class="l" onclick="logout()">יציאה</button></div>
+    <label class="f">המפתח האישי שלך לגשר (מדביקים אותו בדף ההגדרות של הגשר, בשדה IMPORT_KEY)</label>
+    <div style="display:flex;gap:8px"><input id="myKey" readonly value="${esc(m.import_key || '')}" style="direction:ltr;font-family:monospace" onclick="this.select()">
+      <button class="btn sm" onclick="copyKey()">העתקה</button></div>
+    <p class="muted" style="margin:6px 0 0">הגשר משתמש במפתח הזה כדי לשלוח את התנועות מהבנק למשתמש שלך בלבד. אל תשלח אותו לאחרים.
+      <a href="#" onclick="newKey();return false">החלפת מפתח</a> (אחרי החלפה צריך להדביק את החדש בגשר).</p>
+    ${m.admin ? '' : `<details style="margin-top:10px"><summary style="cursor:pointer">החלפת סיסמה</summary>
+      <input id="opw" type="password" placeholder="סיסמה נוכחית" style="margin-top:8px"><input id="npw" type="password" placeholder="סיסמה חדשה" style="margin-top:8px">
+      <button class="btn sm" style="margin-top:8px" onclick="chPass()">שמירה</button></details>`}
+    ${m.admin ? `<details style="margin-top:10px" ontoggle="if(this.open)loadUsers()"><summary style="cursor:pointer">משתמשים נוספים</summary><div id="usersList" class="muted">טוען…</div></details>` : ''}</div>`;
+}
+function copyKey() { const i = $('#myKey'); i.select(); try { navigator.clipboard.writeText(i.value); } catch { document.execCommand('copy'); } toast('המפתח הועתק'); }
+async function newKey() { if (!confirm('להחליף מפתח? הגשר יפסיק לעבוד עד שתדביק בו את המפתח החדש.')) return; try { const d = await api('/api/me/new-key', { method: 'POST' }); S.me.import_key = d.import_key; render(); toast('נוצר מפתח חדש'); } catch (e) { toast(e.message); } }
+async function chPass() { try { await api('/api/me/password', { method: 'POST', body: { old: $('#opw').value, password: $('#npw').value } }); toast('הסיסמה הוחלפה'); render(); } catch (e) { toast(e.message); } }
+async function loadUsers() { try { const d = await api('/api/users'); const el = $('#usersList'); if (el) el.innerHTML = d.items.length ? d.items.map(u => `<div class="kv"><span>${esc(u.username)}<br><span class="muted">נרשם ${gDate(String(u.created_at).slice(0, 10))}</span></span><span class="muted">${u.n} רישומים</span></div>`).join('') : 'עדיין אין משתמשים נוספים'; } catch (e) { toast(e.message); } }
 function yearLine() { return `<div class="yearline"><button onclick="chYear(-1)">› ${gem(S.hy - 1)}</button><b>שנת ${gem(S.hy)}</b><button onclick="chYear(1)">${gem(S.hy + 1)} ‹</button></div>`; }
 function monthsStrip() { return `<div class="months">${yearMonths(S.hy).map(m => `<button class="mt ${m === S.month ? 'on' : ''}" onclick="setMonth('${m}')">${m}</button>`).join('')}</div>`; }
 
@@ -537,7 +577,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '14.12.26-ו';
+const APP_VERSION = '14.12.26-ז';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -1092,7 +1132,7 @@ function settingsHTML() {
           : `<label class="check" style="margin:0;font-size:13px;white-space:nowrap"><input type="checkbox" ${c.maaser_liable ? 'checked' : ''} onchange="catUpd(${c.id},{maaser_liable:this.checked?1:0})">חייב במעשר</label>`}
         <input style="padding:6px 9px;font-size:13px" placeholder="מילים לזיהוי אוטומטי, בפסיקים" value="${esc(c.keywords || '')}" onchange="catUpd(${c.id},{keywords:this.value})"></div></div>
       <button class="btn sm red" onclick="catDel(${c.id})">מחק</button></div>`).join('');
-  return `<div class="panel"><div class="ph"><h2>מעשרות</h2></div>
+  return `${meHTML()}<div class="panel"><div class="ph"><h2>מעשרות</h2></div>
     <label class="f">אחוז</label><input id="sPct" type="number" step="0.5" value="${esc(st.maaser_percent)}">
     <label class="f">חוב מעשרות מלפני תאריך הפתיחה (מינוס אם נתת יותר)</label><input id="sOpen" type="number" step="0.01" value="${esc(st.maaser_opening)}">
     <label class="f">תאריך פתיחה למעשרות</label><input id="sDate" type="date" value="${esc(st.maaser_opening_date)}">
@@ -1139,7 +1179,7 @@ async function catDel(id) { if (!confirm('למחוק את הקטגוריה?')) r
 async function saveSettings() { try { await api('/api/settings', { method: 'PUT', body: { maaser_percent: $('#sPct').value, maaser_opening: $('#sOpen').value, maaser_opening_date: $('#sDate').value, bank_start: $('#sBank').value, maaser_names: $('#sNames').value } }); await reloadAll(); toast('נשמר'); } catch (e) { toast(e.message); } }
 async function exportAll() { try { const d = await api('/api/export'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' })); a.download = 'kaspei-bayit-' + todayIso() + '.json'; a.click(); } catch (e) { toast(e.message); } }
 async function importFile(inp) { const f = inp.files[0]; if (!f) return; if (!confirm('לייבא את ' + f.name + '?')) return; try { const r = await api('/api/import', { method: 'POST', body: JSON.parse(await f.text()) }); toast(`יובאו ${r.transactions} רישומים${r.merged ? `, ${r.merged} מהם כבר הגיעו מהבנק וקושרו` : ''}`); await reloadAll(); } catch (e) { toast('שגיאה: ' + e.message); } inp.value = ''; }
-function logout() { S.token = null; lsSet('kb_token', null); S.boot = null; render(); }
+function logout() { S.token = null; lsSet('kb_token', null); S.boot = null; S.me = null; render(); }
 
 // ---------- חלון ----------
 function modal(html) { let bg = $('#mbg'); if (!bg) { bg = document.createElement('div'); bg.id = 'mbg'; bg.className = 'mbg'; bg.onclick = e => { if (e.target === bg) closeModal(); }; document.body.appendChild(bg); } bg.innerHTML = `<div class="modal" role="dialog">${html}</div>`; }
