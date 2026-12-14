@@ -404,7 +404,7 @@ function billDays(list) {
 function nextBillDate(iso, bd) { const t = isoToDate(iso); for (let k = 0; k < 3; k++) { const y = t.getFullYear(), m = t.getMonth() + k, last = new Date(y, m + 1, 0).getDate();
   const d = dateToIso(new Date(y, m, Math.min(bd, last), 12)); if (d > iso) return d; } return iso; }
 function cycleStatus() {
-  const bills = S.boot.bills || [], used = new Set(), near = (a, b) => Math.abs((isoToDate(a) - isoToDate(b)) / 864e5) <= 5;
+  const bills = dedupePending((S.boot.bills || []).map(b => ({ ...b, source: 'b', account: 'b' }))), used = new Set(), near = (a, b) => Math.abs((isoToDate(a) - isoToDate(b)) / 864e5) <= 5;
   const eq = (bill, tot) => Math.abs(-bill.amount - tot) <= Math.max(1, Math.abs(tot) * 0.01);
   const cyc = (S.boot.upcoming || []).filter(u => Math.abs(u.s) >= 0.5).map(u => ({ ...u }));
   cyc.forEach(c => { const b = bills.find(b => !used.has(b.id) && near(b.date, c.first) && eq(b, -c.s)); if (b) { used.add(b.id); c.paid = b; } });
@@ -489,8 +489,15 @@ function bankBalance() {
 // חיובים שהבנק כבר רשם להיום (חיוב כרטיס אשראי, הוראת קבע, משכנתא), אבל יורדים מהיתרה רק במהלך היום
 function bankToday(accs) {
   const t = todayIso(), keys = new Set(accs.map(a => a.source + '|' + a.account));
-  return (S.bank || []).filter(b => !CARD_SOURCES.includes(b.source) && keys.has(b.source + '|' + b.account) && b.amount < 0 && b.date >= t
-    && (b.kind === 'card_bill' || /הו"ק|הוראת קבע|משכנתא|הלוואה|הרשאה/.test((b.description || '') + ' ' + (b.memo || '')) || ['דיור ומשכנתא', 'החזר חובות'].includes((catById(b.tcat) || {}).name)));
+  return dedupePending((S.bank || []).filter(b => !CARD_SOURCES.includes(b.source) && keys.has(b.source + '|' + b.account) && b.amount < 0 && b.date >= t
+    && (b.kind === 'card_bill' || /הו"ק|הוראת קבע|משכנתא|הלוואה|הרשאה/.test((b.description || '') + ' ' + (b.memo || '')) || ['דיור ומשכנתא', 'החזר חובות'].includes((catById(b.tcat) || {}).name))));
+}
+// אותו חיוב שהבנק עדכן (למשל חיוב כרטיס שהסכום שלו גדל): אותו חשבון, תאריך ותיאור, וסכום קרוב (עד 3%). לוקחים את הגדול
+function dedupePending(list) {
+  const out = [];
+  [...list].sort((a, b) => a.amount - b.amount).forEach(x => { // הגדול (השלילי ביותר) ראשון
+    if (!out.some(y => y.source === x.source && y.account === x.account && y.date === x.date && y.description === x.description && Math.abs(y.amount - x.amount) <= Math.abs(y.amount) * 0.03)) out.push(x); });
+  return out;
 }
 // מתי עודכנו לאחרונה נתוני הבנק (תאריך), ואם הנתונים ישנים מחיוב שהיה אמור לרדת
 function bankUpdIso() { const b = (S.boot.accounts || []).filter(a => !CARD_SOURCES.includes(a.source)).map(a => a.updated_at).sort().pop(); return b ? dateToIso(new Date(String(b).replace(' ', 'T') + (String(b).includes('Z') || String(b).includes('+') ? '' : 'Z'))) : null; }
@@ -678,7 +685,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '15.12.26-ד';
+const APP_VERSION = '15.12.26-ה';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
