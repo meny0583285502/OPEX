@@ -609,7 +609,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '14.12.26-ח';
+const APP_VERSION = '14.12.26-ט';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -799,7 +799,11 @@ function cashStatus() {
   const cashTx = S.txs.filter(t => !t.flag && t.payment_method === 'מזומן' && after(t));
   const out = cashTx.filter(t => t.type !== 'income').reduce((a, t) => a + t.amount, 0), inc = cashTx.filter(t => t.type === 'income').reduce((a, t) => a + t.amount, 0);
   const withdrawn = w.reduce((a, b) => a - b.amount, 0);
-  return { w, withdrawn, reported: out, left: withdrawn - out, wallet: baseAt ? base + withdrawn + inc - out : null, base, baseAt };
+  // הפקדת מזומן לבנק: יוצא מהארנק
+  const dep = (S.bank || []).filter(b => b.status === 'offset' && b.kind === 'cash_dep' && b.amount > 0 && (baseAt ? b.date > baseDate : b.date >= start)).reduce((a, b) => a + b.amount, 0);
+  // חובות והפקדות שסומנו "במזומן": קיבלתי מזומן = יותר בארנק, נתתי = פחות
+  const led = (S.ledger || []).filter(e => e.cash && (baseAt ? String(e.created_at || '') > baseAt : e.date >= start)).reduce((a, e) => a + (e.kind === 'owed' ? -e.amount : e.amount), 0);
+  return { w, withdrawn, reported: out, left: withdrawn - out, wallet: baseAt ? base + withdrawn + inc - out - dep + led : null, base, baseAt, dep, led };
 }
 function cashBannerHTML() {
   const c = cashStatus();
@@ -1096,12 +1100,13 @@ function newLedger() {
       <label class="f">סכום</label><input id="lA" type="number" inputmode="decimal" step="0.01">
       <label class="f">תאריך</label><input id="lD" type="date" value="${todayIso()}">
       <label class="f">הערה</label><input id="lN" placeholder="למשל: הלוואה לדירה">
+      <label class="check" style="margin-top:10px"><input type="checkbox" id="lC"> במזומן <span class="muted" style="font-weight:400">(הכסף עבר דרך המזומן שלי, והסכום בארנק יתעדכן)</span></label>
       <div class="mfoot"><button class="btn" onclick="saveNewLedger()">שמירה</button></div></div>`);
 }
 async function saveNewLedger() {
   const kind = document.querySelector('#lkSeg button.on').dataset.k, amount = +$('#lA').value;
   if (!$('#lP').value.trim() || !amount) return toast('צריך שם וסכום');
-  try { await api('/api/ledger', { method: 'POST', body: { kind, party: $('#lP').value, amount: Math.abs(amount), date: $('#lD').value, note: $('#lN').value } }); closeModal(); await loadYear(); render(); toast('נשמר'); } catch (e) { toast(e.message); }
+  try { await api('/api/ledger', { method: 'POST', body: { kind, party: $('#lP').value, amount: Math.abs(amount), date: $('#lD').value, note: $('#lN').value, cash: $('#lC').checked } }); closeModal(); await loadYear(); render(); toast('נשמר'); } catch (e) { toast(e.message); }
 }
 function openLedger(kind, party) {
   if (typeof kind === 'number') [kind, party] = LKEYS[kind];
@@ -1110,7 +1115,7 @@ function openLedger(kind, party) {
   if (!a) { closeModal(); render(); return; }
   let run = 0;
   const rows = a.entries.map(e => { run += e.amount; return `<div class="kv" style="align-items:center">
-      <span style="min-width:0">${hDate(e.date)} (${gDate(e.date)})${e.src === 'tx' ? ' <span class="tag gr">מהבנק</span>' : ''}<br><span class="muted">${esc(e.note || '')}</span></span>
+      <span style="min-width:0">${hDate(e.date)} (${gDate(e.date)})${e.src === 'tx' ? ' <span class="tag gr">מהבנק</span>' : ''}${e.cash ? ' <span class="tag">💵 מזומן</span>' : ''}<br><span class="muted">${esc(e.note || '')}</span></span>
       <span style="display:flex;gap:10px;align-items:center;white-space:nowrap"><b class="num" style="color:${e.amount > 0 ? 'var(--text)' : 'var(--pos)'}">${e.amount > 0 ? '+' : '−'}₪${fmt(Math.abs(e.amount))}</b>
         <span class="muted num" style="min-width:64px;text-align:left">${M(run)}</span>
         ${e.src === 'ledger' ? `<button class="btn sm red" onclick="delLedger(${e.id})" aria-label="מחיקה">✕</button>` : `<button class="btn sm soft" onclick="closeModal();openTx(${e.txId})">פתח</button>`}</span></div>`; }).reverse().join('');
@@ -1120,6 +1125,7 @@ function openLedger(kind, party) {
     <div class="mbd">
       <div style="display:flex;gap:8px"><div style="flex:1"><label class="f">סכום</label><input id="eA" type="number" inputmode="decimal" step="0.01"></div><div style="flex:1"><label class="f">תאריך</label><input id="eD" type="date" value="${todayIso()}"></div></div>
       <label class="f">הערה</label><input id="eN">
+      <label class="check" style="margin-top:10px"><input type="checkbox" id="eC"> במזומן <span class="muted" style="font-weight:400">(הכסף עבר דרך המזומן שלי, והסכום בארנק יתעדכן)</span></label>
       <div class="mfoot"><button class="btn" onclick="addLedger(1)">+ ${plus}</button><button class="btn soft" style="flex:1" onclick="addLedger(-1)">− ${minus}</button></div>
       <h3 style="margin:18px 0 4px;font-size:16px">יומן <span class="muted" style="font-weight:400">(עמודה שמאלית = יתרה אחרי כל רישום)</span></h3>
       ${rows || '<div class="empty">אין רישומים</div>'}
@@ -1129,7 +1135,7 @@ function openLedger(kind, party) {
 }
 async function addLedger(sign) { const [kind, party] = CURL;
   const amount = +$('#eA').value; if (!amount) return toast('חסר סכום');
-  try { await api('/api/ledger', { method: 'POST', body: { kind, party, amount: sign * Math.abs(amount), date: $('#eD').value, note: $('#eN').value } }); await loadYear(); render(); openLedger(kind, party); toast('נרשם'); } catch (e) { toast(e.message); }
+  try { await api('/api/ledger', { method: 'POST', body: { kind, party, amount: sign * Math.abs(amount), date: $('#eD').value, note: $('#eN').value, cash: $('#eC').checked } }); await loadYear(); render(); openLedger(kind, party); toast('נרשם'); } catch (e) { toast(e.message); }
 }
 async function delLedger(id) { const [kind, party] = CURL; if (!confirm('למחוק את הרישום?')) return; try { await api('/api/ledger/' + id, { method: 'DELETE' }); await loadYear(); render(); openLedger(kind, party); } catch (e) { toast(e.message); } }
 async function renameLedger() { const [kind, party] = CURL; const to = prompt('שם חדש', party); if (!to || to === party) return; try { await api('/api/ledger/rename', { method: 'POST', body: { from: party, to, kind } }); await loadYear(); render(); openLedger(kind, to); } catch (e) { toast(e.message); } }
