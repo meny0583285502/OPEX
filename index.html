@@ -214,22 +214,41 @@ const hMonth = iso => fHeM.format(isoToDate(iso));
 const hDate = iso => gem(hparts(iso).d) + ' ' + hMonth(iso);
 const gDate = iso => { const [, m, d] = iso.split('-'); return `${+d}.${+m}`; };
 const WD = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+// ---------- חודשים: עבריים או לועזיים, ומאיזה יום מתחיל החודש (הגדרות) ----------
+const GM = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+const mMode = () => (S.boot && S.boot.settings && S.boot.settings.month_mode) === 'greg' ? 'greg' : 'hebrew';
+const mStart = () => Math.min(28, Math.max(1, parseInt(S.boot && S.boot.settings && S.boot.settings.month_start) || 1));
+const shiftIso = (iso, days) => { const d = isoToDate(iso); d.setDate(d.getDate() + days); return dateToIso(d); };
+const baseIso = iso => shiftIso(iso, -(mStart() - 1)); // יום לפני תחילת החודש שייך לחודש הקודם
+const pMonth = iso => { const b = baseIso(iso); return mMode() === 'greg' ? GM[+b.slice(5, 7) - 1] : hMonth(b); };
+const pYear = iso => { const b = baseIso(iso); return mMode() === 'greg' ? +b.slice(0, 4) : hparts(b).y; };
+const yLabel = y => mMode() === 'greg' ? String(y) : gem(y);
+// תנועה שהועברה לחודש אחר (קודם / הבא): מחושבת לפי התאריך המוזז
+function tDate(t) { if (!t.month_shift) return t.date; const d = isoToDate(t.date);
+  if (mMode() === 'greg') { const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + t.month_shift); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+  else d.setDate(d.getDate() + 30 * t.month_shift);
+  return dateToIso(d); }
 function roshHashana(y) { const d = new Date(y - 3761, 8, 1, 12); for (let i = 0; i < 45; i++) { const p = hparts(dateToIso(d)); if (p.m === 'Tishri' && p.d === 1) return dateToIso(d); d.setDate(d.getDate() + 1); } }
-function yearRange(y) { const a = roshHashana(y), b = isoToDate(roshHashana(y + 1)); b.setDate(b.getDate() - 1); return [a, dateToIso(b)]; }
+function yearRange(y) {
+  const s = mStart(), p2 = n => String(n).padStart(2, '0');
+  if (mMode() === 'greg') return [`${y}-01-${p2(s)}`, shiftIso(`${y + 1}-01-${p2(s)}`, -1)];
+  return [shiftIso(roshHashana(y), s - 1), shiftIso(roshHashana(y + 1), s - 2)];
+}
 const _ym = {};
 function yearMonths(y) {
-  if (_ym[y]) return _ym[y];
+  const k = mMode() + mStart() + '|' + y; if (_ym[k]) return _ym[k];
   const [a, b] = yearRange(y), out = []; const d = isoToDate(a), end = isoToDate(b);
-  while (d <= end) { const n = hMonth(dateToIso(d)); if (!out.includes(n)) out.push(n); d.setDate(d.getDate() + 1); }
-  return (_ym[y] = out);
+  while (d <= end) { const n = pMonth(dateToIso(d)); if (!out.includes(n)) out.push(n); d.setDate(d.getDate() + 1); }
+  return (_ym[k] = out);
 }
 
 // ---------- טעינה ----------
 async function loadBoot() { S.boot = await api('/api/bootstrap'); buildDescMap(); loadInstallments(); }
 async function loadYear() {
-  const [a, b] = yearRange(S.hy);
-  const [t, m, bk] = await Promise.all([api(`/api/tx?from=${a}&to=${b}`), api('/api/maaser'), api(`/api/bank?from=${a}&to=${b}`)]);
-  S.txs = t.items; S.maaser = m; S.bank = bk.items;
+  if (!S.hyUser) S.hy = pYear(todayIso());
+  const [a, b] = yearRange(S.hy), wa = shiftIso(a, -100), wb = shiftIso(b, 100); // גם תנועות שהועברו לחודש של שנה אחרת
+  const [t, m, bk] = await Promise.all([api(`/api/tx?from=${wa}&to=${wb}`), api('/api/maaser'), api(`/api/bank?from=${a}&to=${b}`)]);
+  S.txs = t.items.filter(x => pYear(tDate(x)) === S.hy); S.maaser = m; S.bank = bk.items;
   try { S.flagged = (await api('/api/tx?flagged=1')).items; } catch { S.flagged = S.txs.filter(x => x.flag); }
   try { S.ledger = (await api('/api/ledger')).items; } catch { S.ledger = []; }
   try { const f = new Date(); f.setDate(f.getDate() - 45); S.recent = (await api(`/api/tx?from=${dateToIso(f)}&to=${todayIso()}`)).items; } catch { S.recent = []; }
@@ -258,13 +277,13 @@ function suggest(text, type) {
 
 // ---------- חישובים ----------
 function sums(list) { const r = { income: 0, expense: 0, maaser: 0, liable: 0 }; list.forEach(t => { if (t.flag) return; r[t.type] += t.amount; if (t.type === 'income' && t.maaser_liable) r.liable += t.amount; }); return r; }
-const inMonth = (list, m) => list.filter(t => hMonth(t.date) === m);
+const inMonth = (list, m) => list.filter(t => pMonth(tDate(t)) === m);
 // הוראות קבע מהעו"ש שעוד יירדו: לפי מה שבאמת ירד מהעו"ש בחודש האחרון (הוראת קבע, משכנתא, הלוואה).
 // מה שיורד באשראי לא נכלל, כי הוא כבר בחיובי האשראי. אפשר להוציא פריט ידנית מהפירוט
 const skipKey = x => x.description + '|' + Math.round(x.amount);
 function skippedRec() { try { return JSON.parse(lsGet('kb_skiprec') || '[]'); } catch { return []; } }
 // החישוב בראש המסך הוא לפי חודש: מהיום ועד סוף החודש (מה שב-1 לחודש הבא שייך לחודש הבא)
-function monthEnd() { const t = new Date(); return dateToIso(new Date(t.getFullYear(), t.getMonth() + 1, 0, 12)); }
+function monthEnd() { const s = mStart(), t = new Date(); let d = new Date(t.getFullYear(), t.getMonth() + (t.getDate() >= s ? 1 : 0), s, 12); d.setDate(d.getDate() - 1); return dateToIso(d); }
 function upcomingRecurring() {
   const t = new Date(); t.setHours(12, 0, 0, 0); const end = isoToDate(monthEnd());
   const skip = skippedRec();
@@ -275,7 +294,7 @@ function upcomingRecurring() {
   const items = Object.values(last).filter(x => !skip.includes(skipKey(x))).map(x => {
     const d = isoToDate(x.date); const n = new Date(d.getFullYear(), d.getMonth() + 1, Math.min(d.getDate(), new Date(d.getFullYear(), d.getMonth() + 2, 0).getDate()), 12);
     return { r: { name: x.description + (x.note && /הלוואה|משכנתא/.test(x.note) ? '' : ''), amount: x.amount, kind: catById(x.category_id)?.name || '' }, src: x, date: dateToIso(n) };
-  }).filter(x => isoToDate(x.date) > t && isoToDate(x.date) <= end).sort((a, b) => a.date.localeCompare(b.date));
+  }).filter(x => { const dd = isoToDate(x.date); return dd >= new Date(t.getTime() - 7 * 864e5) && dd <= end; }).map(x => (x.late = x.date < todayIso(), x)).sort((a, b) => a.date.localeCompare(b.date));
   items.end = dateToIso(end);
   return items;
 }
@@ -364,8 +383,9 @@ function showUpcoming() {
     + `<button class="btn sm soft" style="margin:6px 0" onclick="closeModal();go('cards')">לכל עסקאות האשראי, לפי כרטיס וחודש</button>`;
   modal(`<div class="mh"><div class="r1"><h3>עד סוף החודש (${gDate(monthEnd())})</h3><button class="x" onclick="closeModal()" aria-label="סגירה">×</button></div></div>
     <div class="mbd"><div class="kv"><span>בחשבון עכשיו</span><b>${M(b.total)}</b></div>
+      ${b.today.map(x => `<div class="kv"><span>🏦 ${esc(x.description)}<br><span class="muted">רשום בבנק להיום (${gDate(x.date)}), ובדרך כלל יורד מהיתרה במהלך היום</span></span><b>${M(x.amount)}</b></div>`).join('')}
       ${cards}
-      ${u.map(x => `<div class="kv"><span>${esc(x.r.name)}<br><span class="muted">${esc(x.src.note ? x.src.note.slice(0, 60) + ', ' : '')}ירד ב-${gDate(x.src.date)}, הבא ב-${gDate(x.date)} (${hDate(x.date)})</span></span>
+      ${u.map(x => `<div class="kv"><span>${esc(x.r.name)}<br><span class="muted">${esc(x.src.note ? x.src.note.slice(0, 60) + ', ' : '')}ירד ב-${gDate(x.src.date)}, ${x.late ? 'היה אמור לרדת ב-' + gDate(x.date) + ', עוד לא נראה בבנק' : 'הבא ב-' + gDate(x.date) + ' (' + hDate(x.date) + ')'}</span></span>
         <span style="display:flex;gap:8px;align-items:center"><b>${M(x.r.amount)}</b><button class="btn sm soft" onclick="toggleSkipRec('${esc(skipKey(x.src)).replace(/'/g, '')}')" title="לא לכלול">✕</button></span></div>`).join('')}
       ${skippedRec().length ? `<p class="muted">הוצאו ידנית: ${skippedRec().map(k => `<a href="#" onclick="toggleSkipRec('${esc(k).replace(/'/g, '')}');return false">${esc(k.split('|')[0])} ₪${esc(k.split('|')[1])} (להחזיר)</a>`).join(', ')}</p>` : ''}
       <div class="kv" style="font-size:17px"><span><b>אחרי הכול</b></span><b>${M(b.after - sum)}</b></div>
@@ -462,8 +482,15 @@ function bankBalance() {
   if (!accs.length && !led.length) return null;
   const upcoming = nextCycles().reduce((a, u) => a + u.s, 0);
   const total = accs.reduce((a, x) => a + x.balance, 0);
-  return { total, upcoming, after: total + upcoming, savings: sav.reduce((a, x) => a + x.balance, 0), hasSav: sav.length > 0,
+  const today = bankToday(accs), pend = today.reduce((a, x) => a + x.amount, 0);
+  return { total, upcoming, today, pend, after: total + upcoming + pend, savings: sav.reduce((a, x) => a + x.balance, 0), hasSav: sav.length > 0,
     ledger: led, many: accs.length > 1 ? accs : null, upd: all.map(a => a.updated_at).sort().pop() };
+}
+// חיובים שהבנק כבר רשם להיום (חיוב כרטיס אשראי, הוראת קבע, משכנתא), אבל יורדים מהיתרה רק במהלך היום
+function bankToday(accs) {
+  const t = todayIso(), keys = new Set(accs.map(a => a.source + '|' + a.account));
+  return (S.bank || []).filter(b => !CARD_SOURCES.includes(b.source) && keys.has(b.source + '|' + b.account) && b.amount < 0 && b.date >= t
+    && (b.kind === 'card_bill' || /הו"ק|הוראת קבע|משכנתא|הלוואה|הרשאה/.test((b.description || '') + ' ' + (b.memo || '')) || ['דיור ומשכנתא', 'החזר חובות'].includes((catById(b.tcat) || {}).name)));
 }
 // מתי עודכנו לאחרונה נתוני הבנק (תאריך), ואם הנתונים ישנים מחיוב שהיה אמור לרדת
 function bankUpdIso() { const b = (S.boot.accounts || []).filter(a => !CARD_SOURCES.includes(a.source)).map(a => a.updated_at).sort().pop(); return b ? dateToIso(new Date(String(b).replace(' ', 'T') + (String(b).includes('Z') || String(b).includes('+') ? '' : 'Z'))) : null; }
@@ -476,7 +503,7 @@ function render() {
   if (!S.token) { root.innerHTML = loginHTML(); ($('#un').value ? $('#pw') : $('#un')).focus(); return; }
   if (!S.boot) { root.innerHTML = '<div class="login"><h1>כספי הבית</h1><p class="muted">טוען…</p></div>'; return; }
   const ms = yearMonths(S.hy);
-  if (!S.month || !ms.includes(S.month)) { const cur = hMonth(todayIso()); S.month = ms.includes(cur) && hparts(todayIso()).y === S.hy ? cur : ms[0]; }
+  if (!S.month || !ms.includes(S.month)) { const cur = pMonth(todayIso()); S.month = ms.includes(cur) && pYear(todayIso()) === S.hy ? cur : ms[0]; }
   const views = { home: homeHTML, month: monthViewHTML, income: incomeViewHTML, reports: reportsHTML, list: listHTML, maaser: maaserHTML, check: checkHTML, obl: oblHTML, ledger: ledgerHTML, cards: cardsHTML, settings: settingsHTML, bridge: bridgeHTML };
   const v = views[S.view] ? S.view : 'home';
   root.innerHTML = `<div class="wrap">${heroHTML(v === 'home')}${views[v]()}</div>
@@ -496,7 +523,7 @@ const NB_SHORT = { 'נתוני החודש': 'החודש', 'חובות והפקד
 function nb(v, label, path, badge) { return `<button class="${S.view === v ? 'on' : ''}" onclick="go('${v}')" title="${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${path}</svg><span class="lf">${label}</span><span class="ls">${NB_SHORT[label] || label}</span>${badge ? `<span class="badge">${badge}</span>` : ''}</button>`; }
 function go(v) { S.view = v; lsSet('kb_view', v); render(); window.scrollTo(0, 0); }
 function setMonth(m) { S.month = m; render(); }
-async function chYear(d) { S.hy += d; S.month = null; render(); try { await loadYear(); render(); } catch (e) { toast(e.message); } }
+async function chYear(d) { S.hy += d; S.hyUser = true; S.month = null; render(); try { await loadYear(); render(); } catch (e) { toast(e.message); } }
 function heroHTML(full) {
   const b = bankBalance();
   const top = `<div class="htop"><div class="t">כספי הבית</div>
@@ -508,7 +535,7 @@ function heroHTML(full) {
   if (!full) return `<div class="hero" style="padding-bottom:14px">${top}${S.progress ? `<div class="upd">מעדכן מהבנק ${S.progress.percent}%</div>` : S.syncMsg ? `<div class="upd">${S.syncMsg}</div>` : ''}</div>`;
   const bal = b ? `<div class="bal-l">בחשבון עכשיו</div><div class="bal">${M0(b.total)}</div>
       ${b.many ? `<div class="upd" style="margin-top:2px">${b.many.map(a => `${esc(accLabel(a))}: ${M0(a.balance)}`).join(' | ')}</div>` : ''}
-      <div class="bal-sub" style="cursor:pointer" onclick="showUpcoming()" title="פירוט"><div onclick="event.stopPropagation();go('cards')" title="כל מה שעוד לא ירד מהאשראי, כולל תשלומים לחודשים הבאים" style="text-decoration:underline dotted">כל האשראי שעוד לא ירד<b class="num">₪${fmt0(-allCredit())}</b></div><div style="text-decoration:underline dotted" title="מה שיורד מהחשבון עד סוף החודש">אשראי עד ${gDate(monthEnd())}<b class="num">₪${fmt0(-b.upcoming)}</b></div>${(() => { const u = upcomingRecurring(); const sum = u.reduce((a, x) => a + x.r.amount, 0);
+      <div class="bal-sub" style="cursor:pointer" onclick="showUpcoming()" title="פירוט"><div onclick="event.stopPropagation();go('cards')" title="כל מה שעוד לא ירד מהאשראי, כולל תשלומים לחודשים הבאים" style="text-decoration:underline dotted">כל האשראי שעוד לא ירד<b class="num">₪${fmt0(-allCredit())}</b></div><div style="text-decoration:underline dotted" title="מה שיורד מהחשבון עד סוף החודש">אשראי עד ${gDate(monthEnd())}<b class="num">₪${fmt0(-b.upcoming)}</b></div>${b.pend ? `<div title="חיובים שהבנק רשם להיום ועוד לא ירדו מהיתרה">יורד היום מהבנק<b class="num">₪${fmt0(-b.pend)}</b></div>` : ''}${(() => { const u = upcomingRecurring(); const sum = u.reduce((a, x) => a + x.r.amount, 0);
         const ei = expInc(), eb = ei.filter(x => incToBank(x.r)).reduce((a, x) => a + x.r.amount, 0);
         return (sum ? `<div>הוראות קבע עד ${gDate(u.end)}<b class="num">₪${fmt0(sum)}</b></div><div>אחרי האשראי וההוראות<b>${M0(b.after - sum)}</b></div>` : `<div>אחרי האשראי<b>${M0(b.after)}</b></div>`)
           + (eb ? `<div>הכנסות עד סוף החודש<b class="num">₪${fmt0(eb)}</b></div><div style="font-weight:700">משוער אחרי ההכנסות<b>${M0(b.after - sum + eb)}</b></div>` : ''); })()}${b.hasSav ? `<div>בחסכונות<b>${M0(b.savings)}</b></div>` : ''}${b.ledger.map(a => `<div>${esc(accLabel(a))} (הפקדות)<b>${M0(a.balance)}</b></div>`).join('')}${cashKnown() ? `<div>מזומן<b>${M0(cashStatus().wallet)}</b></div>` : ''}</div>
@@ -620,7 +647,7 @@ function copyKey() { const i = $('#myKey'); i.select(); try { navigator.clipboar
 async function newKey() { if (!confirm('להחליף מפתח? הגשר יפסיק לעבוד עד שתדביק בו את המפתח החדש.')) return; try { const d = await api('/api/me/new-key', { method: 'POST' }); S.me.import_key = d.import_key; render(); toast('נוצר מפתח חדש'); } catch (e) { toast(e.message); } }
 async function chPass() { try { await api('/api/me/password', { method: 'POST', body: { old: $('#opw').value, password: $('#npw').value } }); toast('הסיסמה הוחלפה'); render(); } catch (e) { toast(e.message); } }
 async function loadUsers() { try { const d = await api('/api/users'); const el = $('#usersList'); if (el) el.innerHTML = d.items.length ? d.items.map(u => `<div class="kv"><span>${esc(u.username)}<br><span class="muted">נרשם ${gDate(String(u.created_at).slice(0, 10))}</span></span><span class="muted">${u.n} רישומים</span></div>`).join('') : 'עדיין אין משתמשים נוספים'; } catch (e) { toast(e.message); } }
-function yearLine() { return `<div class="yearline"><button onclick="chYear(-1)">› ${gem(S.hy - 1)}</button><b>שנת ${gem(S.hy)}</b><button onclick="chYear(1)">${gem(S.hy + 1)} ‹</button></div>`; }
+function yearLine() { return `<div class="yearline"><button onclick="chYear(-1)">› ${yLabel(S.hy - 1)}</button><b>שנת ${yLabel(S.hy)}</b><button onclick="chYear(1)">${yLabel(S.hy + 1)} ‹</button></div>`; }
 function monthsStrip() { return `<div class="months">${yearMonths(S.hy).map(m => `<button class="mt ${m === S.month ? 'on' : ''}" onclick="setMonth('${m}')">${m}</button>`).join('')}</div>`; }
 
 // ---------- חשבון ----------
@@ -651,7 +678,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '15.12.26-ג';
+const APP_VERSION = '15.12.26-ד';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -691,7 +718,7 @@ function monthDataHTML(list, crs) {
   const span = Math.max(1, Math.round((isoToDate(last) - isoToDate(first)) / 864e5) + 1);
   let cmp = '';
   if (prev && prev.expense) { const d = s.expense - prev.expense; cmp = `<div class="compare">לעומת ${ms[i - 1]}: יצא ${M0(Math.abs(d))} ${d > 0 ? 'יותר' : 'פחות'} (${M0(prev.expense)} ב${ms[i - 1]})</div>`; }
-  return `<div class="panel"><div class="ph"><h2>נתוני החודש</h2><span class="muted">${esc(S.month)} ${gem(S.hy)}</span></div>
+  return `<div class="panel"><div class="ph"><h2>נתוני החודש</h2><span class="muted">${esc(S.month)} ${yLabel(S.hy)}</span></div>
     <div class="sum4" style="margin:4px 0 10px">
       <div class="p">נכנס<b>${M0(s.income)}</b></div><div>יצא<b>${M0(s.expense)}</b></div><div class="m">מעשרות<b>${M0(s.maaser)}</b></div><div>נשאר<b>${M0(s.income - s.expense - s.maaser)}</b></div></div>
     ${GROUPS.filter(g => byG[g]).map(g => `<div class="kv"><span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${GCOL[g]};margin-inline-end:6px"></span>הוצאות ${g}</span><b>${M(byG[g])}</b></div>`).join('')}
@@ -743,7 +770,7 @@ function reportsHTML() {
   const crs = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   const byG = {}; S.txs.filter(t => t.type === 'expense' && !t.flag).forEach(t => { const g = catById(t.category_id)?.grp || 'שוטפות'; byG[g] = (byG[g] || 0) + t.amount; });
   return `${yearLine()}
-  <div class="panel"><div class="ph"><h2>שנת ${gem(S.hy)} עד היום</h2></div><div class="sum4">
+  <div class="panel"><div class="ph"><h2>שנת ${yLabel(S.hy)} עד היום</h2></div><div class="sum4">
     <div class="p">נכנס<b>${M0(ys.income)}</b></div><div>יצא<b>${M0(ys.expense)}</b></div><div class="m">מעשרות<b>${M0(ys.maaser)}</b></div><div>נשאר<b>${M0(ys.income - ys.expense - ys.maaser)}</b></div></div>
     ${ys.expense ? `<div class="legend" style="margin-top:12px">${GROUPS.map(g => `<span><i style="background:${GCOL[g]}"></i>${g} ${M0(byG[g] || 0)}</span>`).join('')}</div>` : ''}</div>
   <div class="panel"><div class="ph"><h2>לפי חודשים</h2></div>
@@ -756,7 +783,7 @@ function reportsHTML() {
 }
 function listHTML() {
   const f = S.filter;
-  const items = S.txs.filter(t => (!f.type || t.type === f.type) && (!f.cat || String(t.category_id) === f.cat) && (!f.month || hMonth(t.date) === f.month) && (!f.q || (t.description + ' ' + t.note + ' ' + (t.party || '')).includes(f.q)));
+  const items = S.txs.filter(t => (!f.type || t.type === f.type) && (!f.cat || String(t.category_id) === f.cat) && (!f.month || pMonth(tDate(t)) === f.month) && (!f.q || (t.description + ' ' + t.note + ' ' + (t.party || '')).includes(f.q)));
   const s = sums(items);
   const cl = (f.type ? cats(f.type) : S.boot.categories).filter(c => c.active);
   return `<div class="panel"><div class="ph"><h2>חיפוש תנועות</h2><button class="l" onclick="go('reports')">חזרה</button></div>
@@ -825,7 +852,7 @@ function maaserHTML() {
   const name = t => t.description || 'ללא שם';
   const how = t => t.source === 'bank' || t.bsrc ? (CARD_SOURCES.includes(t.bsrc) ? cardLabel(t.bsrc, t.bacc) : 'בנק') : (t.payment_method || 'ידני');
   // לפי חודש עברי
-  const byM = []; pays.forEach(t => { const k = hMonth(t.date); let g = byM.find(x => x.k === k); if (!g) byM.push(g = { k, l: [], sum: 0 }); g.l.push(t); g.sum += t.amount; });
+  const byM = []; pays.forEach(t => { const k = pMonth(tDate(t)); let g = byM.find(x => x.k === k); if (!g) byM.push(g = { k, l: [], sum: 0 }); g.l.push(t); g.sum += t.amount; });
   let run = 0;
   const months = byM.map(g => `<div class="day" style="display:flex;justify-content:space-between"><span>${esc(g.k)}</span><span>${M(g.sum)}</span></div>
     ${g.l.map(t => { run += t.amount; return `<div class="kv" style="cursor:pointer;align-items:center" onclick="openTx(${t.id})"><span style="min-width:0"><b style="font-weight:600">${esc(name(t))}</b><br><span class="muted">${hDate(t.date)} (${gDate(t.date)}), ${esc(how(t))}${t.note ? ', ' + esc(t.note.slice(0, 50)) : ''}</span></span>
@@ -833,7 +860,7 @@ function maaserHTML() {
   const byR = {}; pays.forEach(t => { const r = byR[name(t)] = byR[name(t)] || { n: 0, v: 0 }; r.n++; r.v += t.amount; });
   const due = s.liable * pct;
   return `${yearLine()}
-  <div class="panel"><div class="ph"><h2>מעשרות מאז ראש השנה ${gem(S.hy)}</h2></div>
+  <div class="panel"><div class="ph"><h2>מעשרות ${mMode() === 'greg' ? 'מתחילת ' + yLabel(S.hy) : 'מאז ראש השנה ' + gem(S.hy)}</h2></div>
     <div class="totals"><div>נתתי<b class="num">₪${fmt0(total)}</b></div><div>${Math.round(pct * 100)}% מההכנסות<b class="num">₪${fmt0(due)}</b></div><div>נשאר לתת (כולל חוב קודם)<b class="num" style="color:var(--maa,inherit)">₪${fmt0(m.balance)}</b></div></div>
     <div class="muted" style="margin-top:8px">החשבון: חוב מעשרות קודם ${M0(m.opening)} + ${m.percent || Math.round(pct * 100)}% מההכנסות ${M0(m.due)} − מה שנתתי ${M0(m.paid)} = <b>${M0(m.balance)}</b></div>
     <button class="btn maa" style="margin-top:12px;width:100%" onclick="openTx({type:'maaser'})">רישום מעשרות</button>
@@ -852,7 +879,7 @@ function incomesPanel() {
   const pct = (+S.boot.settings.maaser_percent || 10) / 100;
   const liable = inc.filter(t => t.maaser_liable).reduce((a, t) => a + t.amount, 0), not = inc.filter(t => !t.maaser_liable).reduce((a, t) => a + t.amount, 0);
   let lastM = '';
-  const rows = inc.map(t => { const m = hMonth(t.date); const head = m !== lastM ? `<div class="day"><span>${m}</span></div>` : ''; lastM = m;
+  const rows = inc.map(t => { const m = pMonth(tDate(t)); const head = m !== lastM ? `<div class="day"><span>${m}</span></div>` : ''; lastM = m;
     return `${head}<div class="kv" style="align-items:center">
       <label class="check" style="margin:0;flex:1;min-width:0;cursor:pointer"><input type="checkbox" ${t.maaser_liable ? 'checked' : ''} onchange="toggleLiable(${t.id},this.checked)">
         <span style="min-width:0"><span style="display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.description || 'הכנסה')}</span><span class="muted">${hDate(t.date)} (${gDate(t.date)}), ${esc(catById(t.category_id)?.name || '')}${t.source === 'bank' ? '' : ', ידני'}</span></span></label>
@@ -1010,7 +1037,7 @@ function checkHTML() {
   const other = S.bank.filter(b => b.status === 'offset' && !['card_bill', 'cash'].includes(b.kind));
   const hidden = S.bank.filter(b => b.status === 'ignored');
   const cashRec = S.txs.filter(t => t.type !== 'income' && t.payment_method === 'מזומן');
-  const ms = yearMonths(S.hy).map(m => ({ m, w: cash.filter(b => hMonth(b.date) === m).reduce((a, b) => a - b.amount, 0), r: cashRec.filter(t => hMonth(t.date) === m).reduce((a, t) => a + t.amount, 0) })).filter(x => x.w || x.r);
+  const ms = yearMonths(S.hy).map(m => ({ m, w: cash.filter(b => pMonth(b.date) === m).reduce((a, b) => a - b.amount, 0), r: cashRec.filter(t => pMonth(tDate(t)) === m).reduce((a, t) => a + t.amount, 0) })).filter(x => x.w || x.r);
   const ckRow = (b, tag, btns) => `<div class="ck"><div class="top"><span>${esc(b.description)}</span><span class="num">${b.amount < 0 ? '−' : '+'}₪${fmt(Math.abs(b.amount))}</span></div>
     <div class="meta">${hDate(b.date)} (${gDate(b.date)}), ${SRC_NAME[b.source] || esc(b.source)}${b.memo ? ', ' + esc(b.memo) : ''}</div><div class="btns">${tag}${btns}</div></div>`;
   return `<div class="panel"><div class="ph"><h2>איך התוכנה מקזזת</h2></div>
@@ -1292,7 +1319,14 @@ function settingsHTML() {
           : `<label class="check" style="margin:0;font-size:13px;white-space:nowrap"><input type="checkbox" ${c.maaser_liable ? 'checked' : ''} onchange="catUpd(${c.id},{maaser_liable:this.checked?1:0})">חייב במעשר</label>`}
         <input style="padding:6px 9px;font-size:13px" placeholder="מילים לזיהוי אוטומטי, בפסיקים" value="${esc(c.keywords || '')}" onchange="catUpd(${c.id},{keywords:this.value})"></div></div>
       <button class="btn sm red" onclick="catDel(${c.id})">מחק</button></div>`).join('');
-  return `${meHTML()}<div class="panel"><div class="ph"><h2>מעשרות</h2></div>
+  return `${meHTML()}<div class="panel"><div class="ph"><h2>חודשים</h2></div>
+    <label class="f">איך לחלק את השנה לחודשים</label>
+    <select id="sMode"><option value="hebrew" ${mMode() === 'hebrew' ? 'selected' : ''}>חודשים עבריים (תשרי, חשוון...)</option><option value="greg" ${mMode() === 'greg' ? 'selected' : ''}>חודשים לועזיים (ינואר, פברואר...)</option></select>
+    <label class="f">החודש מתחיל ביום</label>
+    <select id="sStart">${Array.from({ length: 28 }, (_, i) => i + 1).map(d => `<option ${mStart() === d ? 'selected' : ''}>${d}</option>`).join('')}</select>
+    <p class="muted" style="margin:6px 0 0">למשל, אם המשכורת נכנסת ב-10 לחודש, בוחרים 10: כל מה שמה-10 ועד ה-9 בחודש הבא נחשב לאותו חודש. זה משפיע גם על "אשראי עד…" ו"הוראות קבע עד…" בראש המסך.</p>
+    <button class="btn sm" style="margin-top:10px" onclick="saveMonths()">שמירה</button></div>
+  <div class="panel"><div class="ph"><h2>מעשרות</h2></div>
     <label class="f">אחוז</label><input id="sPct" type="number" step="0.5" value="${esc(st.maaser_percent)}">
     <label class="f">חוב מעשרות מלפני תאריך הפתיחה (מינוס אם נתת יותר)</label><input id="sOpen" type="number" step="0.01" value="${esc(st.maaser_opening)}">
     <label class="f">תאריך פתיחה למעשרות</label><input id="sDate" type="date" value="${esc(st.maaser_opening_date)}">
@@ -1336,6 +1370,10 @@ function delAccMeta(k) { if (confirm('למחוק?')) saveAccMeta(m => { delete m
 async function catAdd(type, inp) { const n = $('#' + inp).value.trim(); if (!n) return; try { await api('/api/categories', { method: 'POST', body: { type, name: n } }); await loadBoot(); render(); } catch (e) { toast(e.message); } }
 async function catUpd(id, b) { try { await api('/api/categories/' + id, { method: 'PUT', body: b }); await loadBoot(); toast('נשמר'); } catch (e) { toast(e.message); } }
 async function catDel(id) { if (!confirm('למחוק את הקטגוריה?')) return; try { await api('/api/categories/' + id, { method: 'DELETE' }); await loadBoot(); render(); } catch (e) { toast(e.message); } }
+async function saveMonths() {
+  try { await api('/api/settings', { method: 'PUT', body: { month_mode: $('#sMode').value, month_start: $('#sStart').value } });
+    await loadBoot(); S.hyUser = false; S.month = null; await loadYear(); render(); toast('נשמר'); } catch (e) { toast(e.message); }
+}
 async function saveSettings() { try { await api('/api/settings', { method: 'PUT', body: { maaser_percent: $('#sPct').value, maaser_opening: $('#sOpen').value, maaser_opening_date: $('#sDate').value, bank_start: $('#sBank').value, maaser_names: $('#sNames').value } }); await reloadAll(); toast('נשמר'); } catch (e) { toast(e.message); } }
 async function exportAll() { try { const d = await api('/api/export'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' })); a.download = 'kaspei-bayit-' + todayIso() + '.json'; a.click(); } catch (e) { toast(e.message); } }
 async function importFile(inp) { const f = inp.files[0]; if (!f) return; if (!confirm('לייבא את ' + f.name + '?')) return; try { const r = await api('/api/import', { method: 'POST', body: JSON.parse(await f.text()) }); toast(`יובאו ${r.transactions} רישומים${r.merged ? `, ${r.merged} מהם כבר הגיעו מהבנק וקושרו` : ''}`); await reloadAll(); } catch (e) { toast('שגיאה: ' + e.message); } inp.value = ''; }
@@ -1385,6 +1423,8 @@ function drawForm() {
       <label class="f">קבלה</label><div class="rbox" id="rbox">${receiptBox()}</div>
       ${fromBank && F.type === 'maaser' && F.origType !== 'maaser' ? `<div class="note">התרומה הזו תיספר במעשרות. תנועות קודמות מאותו נמען לא משתנות.
         <label class="check" style="margin-top:8px"><input type="checkbox" id="fFuture"> לספור במעשרות גם את התרומות הבאות לאותו נמען, מעכשיו והלאה</label></div>` : ''}
+      ${F.id ? `<div class="kv" style="margin-top:10px;align-items:center"><span>שייך לחודש <b>${esc(pMonth(tDate(F)))}</b>${F.month_shift ? `<br><span class="muted">הועבר (לפי התאריך: ${esc(pMonth(F.date))})</span>` : ''}</span>
+        <span style="display:flex;gap:6px"><button class="btn sm soft" onclick="shiftTx(-1)" title="להעביר לחודש הקודם">→ קודם</button>${F.month_shift ? `<button class="btn sm soft" onclick="shiftTx(0)">החזרה</button>` : ''}<button class="btn sm soft" onclick="shiftTx(1)" title="להעביר לחודש הבא">הבא ←</button></span></div>` : ''}
       <div class="mfoot"><button class="btn ${F.type === 'maaser' ? 'maa' : ''}" id="fSave" onclick="saveTx()">שמירה</button>${F.id ? `<button class="btn red" onclick="delTx()">${fromBank ? 'לא לספור' : 'מחיקה'}</button>` : ''}</div>
     </div>`);
   if (!F.id && !F.amount) setTimeout(() => $('#fAmount')?.focus(), 60);
@@ -1405,6 +1445,12 @@ function pickers() { return `<label class="btn sm soft">📷 צילום<input ty
 async function pickReceipt(inp) { const f = inp.files[0]; if (!f) return; try { if (f.type.startsWith('image/')) F.receipt = await compressImage(f); else { if (f.size > 4.4e6) return toast('ה-PDF גדול מ-4MB'); F.receipt = { mime: f.type || 'application/pdf', name: f.name, data: await b64(f) }; } $('#rbox').innerHTML = receiptBox(); } catch (e) { toast('לא הצלחתי לקרוא את הקובץ'); } }
 function b64(blob) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); }); }
 async function compressImage(file) { const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); }); const sc = Math.min(1, 1600 / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.72)); return { mime: 'image/jpeg', name: file.name.replace(/\.\w+$/, '') + '.jpg', data: await b64(blob) }; }
+async function shiftTx(k) {
+  const sh = k === 0 ? 0 : (F.month_shift || 0) + k;
+  try { await api('/api/tx/' + F.id + '/shift', { method: 'POST', body: { shift: sh } });
+    const t = S.txs.find(x => x.id === F.id); if (t) t.month_shift = sh; F.month_shift = sh;
+    closeModal(); await loadYear(); render(); toast(sh ? 'הועבר ל' + pMonth(tDate(F)) : 'הוחזר לחודש שלו'); } catch (e) { toast(e.message); }
+}
 async function saveTx() {
   keep();
   if (!(+F.amount > 0)) return toast('חסר סכום');
