@@ -261,6 +261,23 @@ async function reloadAll() {
   await loadBoot();
   if (S.boot.pending > 0) { try { await api('/api/bank/process', { method: 'POST' }); await loadBoot(); } catch (e) {} }
   await loadYear(); render();
+  autoCountBills();
+}
+// חיוב כרטיס בעו"ש שלא תואם לאף כרטיס מחובר = כרטיס שלא מחובר לגשר: נכנס לבד כהוצאה אחת ("אשראי ללא פירוט").
+// רק אחרי 4 ימים, ורק כשכל הכרטיסים המחוברים כבר עודכנו אחרי תאריך החיוב, כדי לא לספור פעמיים
+let autoCounting = false;
+async function autoCountBills() {
+  if (autoCounting || !S.bank || !S.boot) return; autoCounting = true;
+  try {
+    const cards = (S.boot.accounts || []).filter(a => CARD_SOURCES.includes(a.source) && a.updated_at && a.updated_at.slice(0, 10) >= shiftIso(todayIso(), -7)); // כרטיסים שמתעדכנים (בלי כרטיס שהפסיק להתעדכן)
+    if (!cards.length) return;
+    const oldest = cards.map(a => a.updated_at.slice(0, 10)).sort()[0], lim = shiftIso(todayIso(), -4), bm = billMatches(), ds = dismissed();
+    const todo = S.bank.filter(b => b.status === 'offset' && b.kind === 'card_bill' && !bm[b.id] && !ds.has('b:' + b.id) && b.date <= lim && shiftIso(b.date, 2) <= oldest);
+    if (!todo.length) return;
+    for (const b of todo) { try { await api(`/api/bank/${b.id}/count`, { method: 'POST' }); } catch (e) {} }
+    await loadBoot(); await loadYear(); render();
+    toast(`${todo.length === 1 ? 'חיוב כרטיס אחד' : todo.length + ' חיובי כרטיס'} שלא מחובר לגשר נכנסו כהוצאה ("אשראי ללא פירוט")`);
+  } finally { autoCounting = false; }
 }
 const cats = type => (S.boot?.categories || []).filter(c => c.type === type);
 const catById = id => (S.boot?.categories || []).find(c => c.id === id);
@@ -690,7 +707,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '15.12.26-י';
+const APP_VERSION = '15.12.26-יא';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -1129,7 +1146,7 @@ function checkHTML() {
     <p class="muted" style="margin:0">כל תנועה מהבנק ומהאשראי נרשמת לבד ומקבלת קטגוריה. כדי שכלום לא ייספר פעמיים: החיוב החודשי של כרטיס אשראי בעו"ש לא נספר, כי העסקאות עצמן מגיעות מחברת האשראי. משיכת מזומן לא נספרת, כי את ההוצאות במזומן אתה רושם. אם רשמת ידנית משהו שמגיע גם מהבנק או מהאשראי, נשארים נתוני הבנק עם הקטגוריה שבחרת. מעשרות נספרים רק כשאתה רושם אותם (או העברה לנמען מהרשימה בהגדרות, כמו הורים). תרומה בכרטיס שלא רשמת כמעשרות נכנסת להוצאות, בקטגוריה "תרומות וצדקה".</p></div>
   <div class="panel"><div class="ph"><h2>חיובי כרטיסי אשראי</h2></div>
     ${(() => { const bm = billMatches(), ds = dismissed(), bad = bills.filter(b => !bm[b.id] && !ds.has('b:' + b.id)), hid = bills.filter(b => !bm[b.id] && ds.has('b:' + b.id)), good = bills.filter(b => bm[b.id]);
-      return (bad.length ? `<div class="note" style="margin-bottom:8px">⚠️ ${bad.length === 1 ? 'חיוב אחד' : bad.length + ' חיובים'} בעו"ש לא תואמים לאף כרטיס שמחובר לגשר. כנראה זה כרטיס שלא מחובר (למשל ויזה מחסני השוק, שנכשל בגשר). העסקאות שלו לא נכנסות להוצאות. אפשר לחבר אותו בגשר, או ללחוץ "ספור כהוצאה" כדי שהחיוב ייכנס בסכום אחד.</div>` : '')
+      return (bad.length ? `<div class="note" style="margin-bottom:8px">⚠️ ${bad.length === 1 ? 'חיוב אחד' : bad.length + ' חיובים'} בעו"ש לא תואמים לאף כרטיס שמחובר לגשר. חיוב כזה נכנס לבד כהוצאה אחת ("אשראי ללא פירוט") אחרי 4 ימים, כשכל הכרטיסים המחוברים כבר עודכנו. אפשר גם ללחוץ "ספור כהוצאה" עכשיו.</div>` : '')
         + bad.map(b => ckRow(b, '<span class="tag no">לא נמצא כרטיס תואם</span>', `<button class="btn sm soft" onclick="bankAct(${b.id},'count')">ספור כהוצאה</button><button class="btn sm soft" onclick="dismiss('b:${b.id}')">✓ טופל, להסתיר</button>`)).join('')
         + (hid.length ? `<details style="margin-top:8px"><summary style="cursor:pointer">${hid.length} שסימנת כטופלו</summary>${hid.map(b => ckRow(b, '<span class="tag gr">טופל</span>', `<button class="btn sm soft" onclick="dismiss('b:${b.id}',1)">להחזיר לבדיקה</button>`)).join('')}</details>` : '')
         + (good.length ? `<details style="margin-top:8px"><summary style="cursor:pointer">${good.length} חיובים תואמים ✓</summary>${good.map(b => ckRow(b, `<span class="tag ok">${esc(bm[b.id].txt)}</span>`, '')).join('')}</details>` : '')
