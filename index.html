@@ -408,22 +408,24 @@ function cycleStatus() {
   const eq = (bill, tot) => Math.abs(-bill.amount - tot) <= Math.max(1, Math.abs(tot) * 0.01);
   const cyc = (S.boot.upcoming || []).filter(u => Math.abs(u.s) >= 0.5).map(u => ({ ...u }));
   cyc.forEach(c => { const b = bills.find(b => !used.has(b.id) && near(b.date, c.first) && eq(b, -c.s)); if (b) { used.add(b.id); c.paid = b; } });
-  // חיוב אחד בבנק שמאחד כמה כרטיסים: מחפשים איזה צירוף של חיובי כרטיסים (סביב אותו תאריך) מסתכם בדיוק בסכום שירד
+  // חיוב שתאריכו הגיע ועדיין לא הותאם: מחפשים חיוב בבנק קרוב בסכום (עד 10% הבדל, למשל זיכוי שלא הגיע).
+  // בוחרים את הזוגות הכי קרובים קודם, מכל הכרטיסים יחד, כדי שכרטיס אחד לא "יחטוף" חיוב של כרטיס אחר
+  const today0 = todayIso(), pairs = [];
+  cyc.filter(c => !c.paid && c.first <= today0).forEach(c => bills.forEach(bl => {
+    if (used.has(bl.id) || !near(bl.date, c.first)) return;
+    const rel = Math.abs(-bl.amount + c.s) / Math.abs(c.s);
+    if (rel <= 0.1) pairs.push({ c, bl, rel, dd: Math.abs(isoToDate(bl.date) - isoToDate(c.first)) });
+  }));
+  pairs.sort((x, y) => x.rel - y.rel || x.dd - y.dd).forEach(({ c, bl }) => { if (!c.paid && !used.has(bl.id)) { used.add(bl.id); c.paid = bl; } });
+  // חיוב אחד בבנק שמאחד כמה כרטיסים (רק בהתאמה מדויקת, עד שקל): מחפשים איזה צירוף של חיובי כרטיסים (סביב אותו תאריך) מסתכם בדיוק בסכום שירד
   bills.filter(b => !used.has(b.id)).forEach(b => {
     const cand = cyc.filter(c => !c.paid && near(b.date, c.first)).slice(0, 10);
     let best = null;
     for (let mask = 1; mask < (1 << cand.length); mask++) {
       const sub = cand.filter((_, i) => mask & (1 << i)); if (sub.length < 2) continue;
-      if (eq(b, sub.reduce((a, c) => a - c.s, 0)) && (!best || sub.length < best.length)) best = sub;
+      if (Math.abs(-b.amount + sub.reduce((a, c) => a + c.s, 0)) <= 1 && (!best || sub.length < best.length)) best = sub;
     }
     if (best) { used.add(b.id); best.forEach(c => c.paid = b); }
-  });
-  // חיוב שתאריכו עבר ועדיין לא הותאם: מחפשים חיוב בבנק קרוב בסכום (עד 10% הבדל, למשל זיכוי שלא הגיע), הקרוב ביותר
-  const today0 = todayIso();
-  cyc.filter(c => !c.paid && c.first <= today0).forEach(c => {
-    const cand = bills.filter(b => !used.has(b.id) && near(b.date, c.first) && Math.abs(-b.amount + c.s) <= Math.abs(c.s) * 0.1)
-      .sort((x, y) => Math.abs(-x.amount + c.s) - Math.abs(-y.amount + c.s));
-    if (cand[0]) { used.add(cand[0].id); c.paid = cand[0]; }
   });
   const man = paidMan(); cyc.forEach(c => { if (!c.paid && man.includes(c.source + '|' + c.account + '|' + c.first)) c.paid = { manual: true }; });
   // עסקאות בודדות שהגיעו עם תאריך משלהן (עסקה בתהליך, חיוב מיידי) לא יורדות מהבנק לבד: הן נכנסות לחיוב הבא של הכרטיס
@@ -685,7 +687,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '15.12.26-ה';
+const APP_VERSION = '15.12.26-ו';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
