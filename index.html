@@ -690,7 +690,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '15.12.26-ט';
+const APP_VERSION = '15.12.26-י';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -1101,7 +1101,21 @@ function billMatches() {
     if (best) { used.add(b.id); best.forEach(c => c.paid = 1); map[b.id] = { ok: true, txt: '✓ תואם ל' + best.map(lab).join(' + ') }; } });
   S._bm = { src: S.bank, map }; return map;
 }
-function checkIssues() { const m = billMatches(); return (S.bank || []).filter(b => b.status === 'offset' && b.kind === 'card_bill' && !m[b.id]).length; }
+// בדיקות שסימנת "טופל": לא מופיעות שוב (נשמר בהגדרות, וגם במכשיר)
+function dismissed() { let a = []; try { a = JSON.parse((S.boot && S.boot.settings && S.boot.settings.check_dismissed) || '[]'); } catch {} let b = []; try { b = JSON.parse(lsGet('kb_dismissed') || '[]'); } catch {} return new Set(a.concat(b)); }
+async function dismiss(k, undo) {
+  const set = dismissed(); if (undo) set.delete(k); else set.add(k);
+  const v = JSON.stringify([...set].slice(-300)); lsSet('kb_dismissed', v); if (S.boot) S.boot.settings.check_dismissed = v; render();
+  try { await api('/api/settings', { method: 'PUT', body: { check_dismissed: v } }); } catch {}
+  if (!undo) toast('סומן כטופל');
+}
+function cashMonths() {
+  const cash = (S.bank || []).filter(b => b.status === 'offset' && b.kind === 'cash'), dep = (S.bank || []).filter(b => b.status === 'offset' && b.kind === 'cash_dep');
+  const cashRec = (S.txs || []).filter(t => t.type !== 'income' && t.payment_method === 'מזומן');
+  return yearMonths(S.hy).map(m => ({ m, k: 'c:' + S.hy + ':' + m, w: cash.filter(b => pMonth(b.date) === m).reduce((a, b) => a - b.amount, 0), d: dep.filter(b => pMonth(b.date) === m).reduce((a, b) => a + b.amount, 0),
+    r: cashRec.filter(t => pMonth(tDate(t)) === m).reduce((a, t) => a + t.amount, 0) })).filter(x => x.w || x.r || x.d).map(x => (x.miss = x.w - x.d - x.r, x));
+}
+function checkIssues() { const m = billMatches(), ds = dismissed(); return (S.bank || []).filter(b => b.status === 'offset' && b.kind === 'card_bill' && !m[b.id] && !ds.has('b:' + b.id)).length; }
 function checkHTML() {
   const bills = S.bank.filter(b => b.status === 'offset' && b.kind === 'card_bill');
   const cash = S.bank.filter(b => b.status === 'offset' && b.kind === 'cash');
@@ -1114,13 +1128,16 @@ function checkHTML() {
   return `<div class="panel"><div class="ph"><h2>איך התוכנה מקזזת</h2></div>
     <p class="muted" style="margin:0">כל תנועה מהבנק ומהאשראי נרשמת לבד ומקבלת קטגוריה. כדי שכלום לא ייספר פעמיים: החיוב החודשי של כרטיס אשראי בעו"ש לא נספר, כי העסקאות עצמן מגיעות מחברת האשראי. משיכת מזומן לא נספרת, כי את ההוצאות במזומן אתה רושם. אם רשמת ידנית משהו שמגיע גם מהבנק או מהאשראי, נשארים נתוני הבנק עם הקטגוריה שבחרת. מעשרות נספרים רק כשאתה רושם אותם (או העברה לנמען מהרשימה בהגדרות, כמו הורים). תרומה בכרטיס שלא רשמת כמעשרות נכנסת להוצאות, בקטגוריה "תרומות וצדקה".</p></div>
   <div class="panel"><div class="ph"><h2>חיובי כרטיסי אשראי</h2></div>
-    ${(() => { const bm = billMatches(), bad = bills.filter(b => !bm[b.id]), good = bills.filter(b => bm[b.id]);
+    ${(() => { const bm = billMatches(), ds = dismissed(), bad = bills.filter(b => !bm[b.id] && !ds.has('b:' + b.id)), hid = bills.filter(b => !bm[b.id] && ds.has('b:' + b.id)), good = bills.filter(b => bm[b.id]);
       return (bad.length ? `<div class="note" style="margin-bottom:8px">⚠️ ${bad.length === 1 ? 'חיוב אחד' : bad.length + ' חיובים'} בעו"ש לא תואמים לאף כרטיס שמחובר לגשר. כנראה זה כרטיס שלא מחובר (למשל ויזה מחסני השוק, שנכשל בגשר). העסקאות שלו לא נכנסות להוצאות. אפשר לחבר אותו בגשר, או ללחוץ "ספור כהוצאה" כדי שהחיוב ייכנס בסכום אחד.</div>` : '')
-        + bad.map(b => ckRow(b, '<span class="tag no">לא נמצא כרטיס תואם</span>', `<button class="btn sm soft" onclick="bankAct(${b.id},'count')">ספור כהוצאה</button>`)).join('')
+        + bad.map(b => ckRow(b, '<span class="tag no">לא נמצא כרטיס תואם</span>', `<button class="btn sm soft" onclick="bankAct(${b.id},'count')">ספור כהוצאה</button><button class="btn sm soft" onclick="dismiss('b:${b.id}')">✓ טופל, להסתיר</button>`)).join('')
+        + (hid.length ? `<details style="margin-top:8px"><summary style="cursor:pointer">${hid.length} שסימנת כטופלו</summary>${hid.map(b => ckRow(b, '<span class="tag gr">טופל</span>', `<button class="btn sm soft" onclick="dismiss('b:${b.id}',1)">להחזיר לבדיקה</button>`)).join('')}</details>` : '')
         + (good.length ? `<details style="margin-top:8px"><summary style="cursor:pointer">${good.length} חיובים תואמים ✓</summary>${good.map(b => ckRow(b, `<span class="tag ok">${esc(bm[b.id].txt)}</span>`, '')).join('')}</details>` : '')
         || '<div class="empty">אין חיובי כרטיס בשנה הזו</div>'; })()}</div>
   <div class="panel"><div class="ph"><h2>מזומן</h2></div>
-    ${ms.map(x => `<div class="kv"><span>${x.m}: משכת ${M0(x.w)}, רשמת במזומן ${M0(x.r)}</span><b>${x.w - x.r > 1 ? `חסרים ₪${fmt0(x.w - x.r)}` : '✓'}</b></div>`).join('') || '<div class="empty">אין משיכות מזומן</div>'}
+    ${(() => { const ds = dismissed(), cm = cashMonths();
+      return cm.map(x => `<div class="kv" style="align-items:center"><span>${x.m}: משכת ${M0(x.w)}${x.d ? `, הפקדת חזרה לבנק ${M0(x.d)}` : ''}, רשמת במזומן ${M0(x.r)}</span>
+        <span style="display:flex;gap:6px;align-items:center">${x.miss > 1 && !ds.has(x.k) ? `<b>חסרים ₪${fmt0(x.miss)}</b><button class="btn sm soft" onclick="dismiss('${esc(x.k)}')">✓ טופל</button>` : x.miss > 1 ? `<span class="muted">טופל</span><button class="btn sm soft" onclick="dismiss('${esc(x.k)}',1)">↺</button>` : '<b>✓</b>'}</span></div>`).join('') || '<div class="empty">אין משיכות מזומן</div>'; })()}
     ${cash.map(b => ckRow(b, '<span class="tag gr">משיכת מזומן</span>', `<button class="btn sm soft" onclick="bankAct(${b.id},'count')">ספור כהוצאה</button>`)).join('')}</div>
   ${other.length ? `<div class="panel"><div class="ph"><h2>העברות שלא נספרו</h2></div>${other.map(b => ckRow(b, '<span class="tag gr">לא נספר</span>', `<button class="btn sm soft" onclick="bankAct(${b.id},'count')">ספור</button>`)).join('')}</div>` : ''}
   ${hidden.length ? `<div class="panel"><div class="ph"><h2>תנועות שביקשת לא לספור</h2></div>${hidden.map(b => ckRow(b, '', `<button class="btn sm soft" onclick="bankAct(${b.id},'count')">החזר</button>`)).join('')}</div>` : ''}
