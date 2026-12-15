@@ -513,7 +513,7 @@ function render() {
   if (!S.boot) { root.innerHTML = '<div class="login"><h1>כספי הבית</h1><p class="muted">טוען…</p></div>'; return; }
   const ms = yearMonths(S.hy);
   if (!S.month || !ms.includes(S.month)) { const cur = pMonth(todayIso()); S.month = ms.includes(cur) && pYear(todayIso()) === S.hy ? cur : ms[0]; }
-  const views = { home: homeHTML, month: monthViewHTML, income: incomeViewHTML, reports: reportsHTML, list: listHTML, maaser: maaserHTML, check: checkHTML, obl: oblHTML, ledger: ledgerHTML, cards: cardsHTML, settings: settingsHTML, bridge: bridgeHTML };
+  const views = { home: homeHTML, month: monthViewHTML, income: incomeViewHTML, reports: reportsHTML, list: listHTML, maaser: maaserHTML, check: checkHTML, obl: oblHTML, ledger: ledgerHTML, cards: cardsHTML, settings: settingsHTML, bridge: bridgeHTML, acct: acctHTML };
   const v = views[S.view] ? S.view : 'home';
   root.innerHTML = `<div class="wrap">${heroHTML(v === 'home')}${views[v]()}</div>
   <nav class="bn"><div class="in">
@@ -542,8 +542,8 @@ function heroHTML(full) {
       <button class="ib" onclick="lockNow()" title="נעילה (צריך סיסמה כדי להיכנס שוב)" aria-label="נעילה"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 018 0v3"/></svg></button>
       <button class="ib" onclick="go('settings')" title="הגדרות" aria-label="הגדרות"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M2.5 12h3M18.5 12h3M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></svg></button></div>`;
   if (!full) return `<div class="hero" style="padding-bottom:14px">${top}${S.progress ? `<div class="upd">מעדכן מהבנק ${S.progress.percent}%</div>` : S.syncMsg ? `<div class="upd">${S.syncMsg}</div>` : ''}</div>`;
-  const bal = b ? `<div class="bal-l">בחשבון עכשיו</div><div class="bal">${M0(b.total)}</div>
-      ${b.many ? `<div class="upd" style="margin-top:2px">${b.many.map(a => `${esc(accLabel(a))}: ${M0(a.balance)}`).join(' | ')}</div>` : ''}
+  const bal = b ? `<div class="bal-l">בחשבון עכשיו</div><div class="bal" style="cursor:pointer" onclick="openAcct()" title="עו&quot;ש: התנועות בחשבון">${M0(b.total)}</div>
+      <div class="upd" style="margin-top:2px">${(b.many || bankAccs()).map(a => `<a href="#" style="color:inherit;text-decoration:underline dotted" onclick="openAcct('${esc(accKey(a))}');return false" title="עו&quot;ש">${esc(accLabel(a))}: ${M0(a.balance)}</a>`).join(' | ')}</div>
       <div class="bal-sub" style="cursor:pointer" onclick="showUpcoming()" title="פירוט"><div onclick="event.stopPropagation();go('cards')" title="כל מה שעוד לא ירד מהאשראי, כולל תשלומים לחודשים הבאים" style="text-decoration:underline dotted">כל האשראי שעוד לא ירד<b class="num">₪${fmt0(-allCredit())}</b></div><div style="text-decoration:underline dotted" title="מה שיורד מהחשבון עד סוף החודש">אשראי עד ${gDate(monthEnd())}<b class="num">₪${fmt0(-b.upcoming)}</b></div>${b.pend ? `<div title="חיובים שהבנק רשם להיום ועוד לא ירדו מהיתרה">יורד היום מהבנק<b class="num">₪${fmt0(-b.pend)}</b></div>` : ''}${(() => { const u = upcomingRecurring(); const sum = u.reduce((a, x) => a + x.r.amount, 0);
         const ei = expInc(), eb = ei.filter(x => incToBank(x.r)).reduce((a, x) => a + x.r.amount, 0);
         return (sum ? `<div>הוראות קבע עד ${gDate(u.end)}<b class="num">₪${fmt0(sum)}</b></div><div>אחרי האשראי וההוראות<b>${M0(b.after - sum)}</b></div>` : `<div>אחרי האשראי<b>${M0(b.after)}</b></div>`)
@@ -687,7 +687,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '15.12.26-ו';
+const APP_VERSION = '15.12.26-ז';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -997,6 +997,33 @@ async function copyAcc(i) { const t = $('#accd' + i).innerText; try { await navi
 async function loadCards() {
   const f = new Date(); f.setDate(f.getDate() - 220); const t = new Date(); t.setDate(t.getDate() + 75);
   S.cards = (await api(`/api/bank?from=${dateToIso(f)}&to=${dateToIso(t)}`)).items.filter(b => CARD_SOURCES.includes(b.source));
+}
+// ---------- עו"ש: התנועות בכל חשבון בנק, עם היתרה אחרי כל תנועה ----------
+function bankAccs() { const meta = accMeta(); return (S.boot.accounts || []).filter(a => !CARD_SOURCES.includes(a.source) && !a.savings); }
+function openAcct(k) { S.acctSel = k || null; S.acct = null; go('acct'); }
+async function loadAcct() { const f = new Date(); f.setDate(f.getDate() - 120); const t = new Date(); t.setDate(t.getDate() + 20);
+  S.acct = (await api(`/api/bank?from=${dateToIso(f)}&to=${dateToIso(t)}`)).items.filter(b => !CARD_SOURCES.includes(b.source)); }
+function acctHTML() {
+  if (!S.acct) { loadAcct().then(() => S.view === 'acct' && render()).catch(e => toast(e.message)); return '<div class="panel"><div class="empty">טוען את התנועות בחשבון…</div></div>'; }
+  const accs = bankAccs(); if (!accs.length) return '<div class="panel"><div class="empty">עוד לא חובר חשבון בנק</div></div>';
+  const acc = accs.find(a => accKey(a) === S.acctSel) || accs[0], key = acc.source + '|' + acc.account;
+  const rows = S.acct.filter(b => b.source + '|' + b.account === key).sort((x, y) => y.date.localeCompare(x.date) || y.id - x.id);
+  const pendIds = new Set(bankToday([acc]).map(x => x.id)), today = todayIso();
+  // היתרה אחרי כל תנועה: מתחילים מהיתרה של היום והולכים אחורה. חיובים שרשומים להיום ועוד לא ירדו לא נכנסים לחישוב
+  let run = acc.balance; rows.forEach(b => { if (pendIds.has(b.id)) { b._bal = null; return; } b._bal = run; run -= b.amount; });
+  const tag = b => b.kind === 'card_bill' ? 'חיוב כרטיס אשראי' : b.kind === 'cash' ? 'משיכת מזומן' : b.kind === 'cash_dep' ? 'הפקדת מזומן' : b.kind === 'internal' ? 'העברה פנימית'
+    : b.status === 'ignored' ? 'לא נספר' : b.tx_id ? ((catById(b.tcat) || {}).name || (b.ttype === 'maaser' ? 'מעשרות' : b.ttype === 'income' ? 'הכנסה' : '')) : '';
+  let lastD = '';
+  const list = rows.map(b => { const head = b.date !== lastD ? `<div class="day"><span>יום ${WD[isoToDate(b.date).getDay()]}, ${hDate(b.date)} (${gDate(b.date)})</span></div>` : ''; lastD = b.date;
+    return head + `<div class="row" ${b.tx_id ? `onclick="openTxAny(${b.tx_id})"` : ''} style="${pendIds.has(b.id) ? 'opacity:.75' : ''}">
+      <div class="ic" style="background:var(--brand-soft)">${b.amount > 0 ? '⬆' : '⬇'}</div>
+      <div style="min-width:0"><div class="n">${esc(b.description || '')}</div><div class="s">${esc([tag(b), pendIds.has(b.id) ? 'רשום להיום, עוד לא ירד מהיתרה' : '', (b.memo || '').slice(0, 60)].filter(Boolean).join(' · '))}</div></div>
+      <div class="a num" style="color:${b.amount > 0 ? 'var(--pos)' : 'inherit'}">${b.amount > 0 ? '+' : '−'}₪${fmt(Math.abs(b.amount))}<small>${b._bal == null ? '' : 'יתרה ' + fmt0(b._bal)}</small></div></div>`; }).join('');
+  return `<div class="panel"><div class="ph"><h2>עו"ש</h2><button class="l" onclick="go('home')">חזרה</button></div>
+    <div class="chips" style="flex-wrap:wrap">${accs.map((a, i) => `<button class="chip ${accKey(a) === accKey(acc) ? 'on' : ''}" onclick="S.acctSel='${esc(accKey(a))}';render()">${esc(accLabel(a))}</button>`).join('')}</div>
+    <div class="totals" style="margin-top:10px"><div>יתרה עכשיו<b class="num">${M0(acc.balance)}</b></div><div>עודכן<b style="font-size:14px">${acc.updated_at ? ago(acc.updated_at) : '—'}</b></div></div>
+    <p class="muted" style="margin:6px 0 0">התנועות של 4 החודשים האחרונים. ליד כל תנועה מופיעה היתרה אחריה. לחיצה על תנועה פותחת אותה.</p></div>
+  <div class="panel">${list || '<div class="empty">אין תנועות בתקופה הזו</div>'}</div>`;
 }
 function cardsHTML() {
   if (!S.cards) { loadCards().then(() => S.view === 'cards' && render()).catch(e => toast(e.message)); return '<div class="panel"><div class="empty">טוען את עסקאות האשראי…</div></div>'; }
