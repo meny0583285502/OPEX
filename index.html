@@ -119,6 +119,7 @@ nav.bn .in{max-width:760px;margin:0 auto;display:flex}
 nav.bn button{flex:1;min-width:0;border:0;background:none;padding:8px 0 9px;color:var(--muted);font-size:11.5px;white-space:nowrap;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;position:relative}
 nav.bn svg{width:22px;height:22px}
 nav.bn button.on{color:var(--brand);font-weight:700}
+.notif{position:fixed;left:16px;bottom:86px;width:min(340px,calc(100vw - 32px));z-index:40;background:var(--card,#fff);border-radius:16px;box-shadow:0 10px 30px rgba(15,30,80,.25);padding:12px 14px;border:1px solid rgba(28,59,143,.15)}.notif .r{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:4px 0;border-top:1px solid rgba(0,0,0,.06)}
 .badge{position:absolute;top:3px;left:calc(50% - 22px);background:var(--red);color:#fff;border-radius:999px;font-size:10px;padding:0 5px;font-weight:700}
 .mbg{position:fixed;inset:0;background:rgba(14,22,48,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
 @media(min-width:700px){.mbg{align-items:center}}
@@ -517,7 +518,7 @@ function render() {
   if (!S.month || !ms.includes(S.month)) { const cur = pMonth(todayIso()); S.month = ms.includes(cur) && pYear(todayIso()) === S.hy ? cur : ms[0]; }
   const views = { home: homeHTML, month: monthViewHTML, income: incomeViewHTML, reports: reportsHTML, list: listHTML, maaser: maaserHTML, check: checkHTML, obl: oblHTML, ledger: ledgerHTML, cards: cardsHTML, settings: settingsHTML, bridge: bridgeHTML, acct: acctHTML };
   const v = views[S.view] ? S.view : 'home';
-  root.innerHTML = `<div class="wrap">${heroHTML(v === 'home')}${views[v]()}</div>
+  root.innerHTML = `<div class="wrap">${heroHTML(v === 'home')}${views[v]()}</div>${notifHTML()}
   <nav class="bn"><div class="in">
     ${nb('home', 'חשבון', '<path d="M3 10.5L12 4l9 6.5V20a1 1 0 01-1 1h-5v-6h-6v6H4a1 1 0 01-1-1z"/>')}
     ${nb('month', 'נתוני החודש', '<rect x="3.5" y="4" width="17" height="16.5" rx="2"/><path d="M8 15v-3M12 15V9M16 15v-5"/>')}
@@ -689,7 +690,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '15.12.26-ח';
+const APP_VERSION = '15.12.26-ט';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -1000,6 +1001,23 @@ async function loadCards() {
   const f = new Date(); f.setDate(f.getDate() - 220); const t = new Date(); t.setDate(t.getDate() + 75);
   S.cards = (await api(`/api/bank?from=${dateToIso(f)}&to=${dateToIso(t)}`)).items.filter(b => CARD_SOURCES.includes(b.source));
 }
+// ---------- התראה: תנועות חדשות בעו"ש מאז הפעם האחרונה שראית ----------
+function newBankRows() {
+  const rows = (S.bank || []).filter(b => !CARD_SOURCES.includes(b.source));
+  if (!rows.length) return [];
+  const maxId = Math.max(...rows.map(b => b.id)); let seen = +lsGet('kb_bank_seen') || 0;
+  if (!seen) { lsSet('kb_bank_seen', String(maxId)); return []; } // בפעם הראשונה רק מסמנים
+  return rows.filter(b => b.id > seen).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+}
+function notifHTML() {
+  if (!S.token || !S.boot || S.view === 'acct') return '';
+  const n = newBankRows(); if (!n.length) return '';
+  return `<div class="notif" role="status"><div style="display:flex;justify-content:space-between;align-items:center"><b>🔔 ${n.length === 1 ? 'תנועה חדשה' : n.length + ' תנועות חדשות'} בעו"ש</b><button class="x" onclick="seenBank()" aria-label="סגירה" style="font-size:20px">×</button></div>
+    ${n.slice(0, 5).map(b => `<div class="r"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${gDate(b.date)} · ${esc(b.description || '')}</span><b class="num" style="color:${b.amount > 0 ? 'var(--pos)' : 'inherit'}">${b.amount > 0 ? '+' : '−'}₪${fmt(Math.abs(b.amount))}</b></div>`).join('')}
+    ${n.length > 5 ? `<div class="muted" style="font-size:12px">ועוד ${n.length - 5}</div>` : ''}
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="btn sm" onclick="seenBank();openAcct('${esc(n[0].source + '|' + n[0].account)}')">לעו"ש</button><button class="btn sm soft" onclick="seenBank()">ראיתי</button></div></div>`;
+}
+function seenBank() { const rows = (S.bank || []).filter(b => !CARD_SOURCES.includes(b.source)); if (rows.length) lsSet('kb_bank_seen', String(Math.max(...rows.map(b => b.id)))); render(); }
 // ---------- עו"ש: התנועות בכל חשבון בנק, עם היתרה אחרי כל תנועה ----------
 function bankAccs() { const meta = accMeta(); return (S.boot.accounts || []).filter(a => !CARD_SOURCES.includes(a.source) && !a.savings); }
 function openAcct(k) { S.acctSel = k || null; S.acct = null; go('acct'); }
@@ -1068,7 +1086,22 @@ function cardMatch(bill) {
   let best = null; Object.entries(by).forEach(([k, v]) => { const d = Math.abs(v + bill.amount); if (!best || d < best.d) best = { k, v, d }; });
   return best;
 }
-function checkIssues() { return (S.bank || []).filter(b => b.status === 'offset' && b.kind === 'card_bill').filter(b => { const m = cardMatch(b); return !m || m.d > 1; }).length; }
+// התאמת כל חיובי הכרטיסים בעו"ש לדפי החיוב של הכרטיסים (לפי תאריך החיוב של כל עסקה): מדויק, אחר כך קרוב (זיכוי), אחר כך כמה כרטיסים בחיוב אחד
+function billMatches() {
+  if (S._bm && S._bm.src === S.bank) return S._bm.map;
+  const bills = (S.bank || []).filter(b => b.status === 'offset' && b.kind === 'card_bill'), map = {}, used = new Set();
+  const cy = {}; (S.bank || []).filter(b => CARD_SOURCES.includes(b.source)).forEach(b => { const pd = b.processed_date || b.date, k = b.source + '|' + b.account + '|' + pd; (cy[k] = cy[k] || { source: b.source, account: b.account, first: pd, s: 0 }).s += b.amount; });
+  const cyc = Object.values(cy).filter(c => Math.abs(c.s) >= 0.5), near = (a, b) => Math.abs((isoToDate(a) - isoToDate(b)) / 864e5) <= 5;
+  const lab = c => (SRC_NAME[c.source] || c.source) + ' ' + String(c.account).slice(-4);
+  cyc.forEach(c => { const b = bills.find(b => !used.has(b.id) && near(b.date, c.first) && Math.abs(-b.amount + c.s) <= Math.max(1, Math.abs(c.s) * 0.01)); if (b) { used.add(b.id); c.paid = 1; map[b.id] = { ok: true, txt: '✓ תואם ל' + lab(c) }; } });
+  const pairs = []; cyc.filter(c => !c.paid).forEach(c => bills.forEach(bl => { if (used.has(bl.id) || !near(bl.date, c.first)) return; const rel = Math.abs(-bl.amount + c.s) / Math.abs(c.s); if (rel <= 0.1) pairs.push({ c, bl, rel }); }));
+  pairs.sort((x, y) => x.rel - y.rel).forEach(({ c, bl }) => { if (c.paid || used.has(bl.id)) return; used.add(bl.id); c.paid = 1; map[bl.id] = { ok: true, txt: `✓ תואם ל${lab(c)} (הפרש ₪${fmt(Math.abs(-bl.amount + c.s))}, כנראה זיכוי או עסקה שנוספה)` }; });
+  bills.filter(b => !used.has(b.id)).forEach(b => { const cand = cyc.filter(c => !c.paid && near(b.date, c.first)).slice(0, 12); let best = null;
+    for (let mask = 1; mask < (1 << cand.length); mask++) { const sub = cand.filter((_, i) => mask & (1 << i)); if (sub.length < 2) continue; if (Math.abs(-b.amount + sub.reduce((a, c) => a + c.s, 0)) <= 1 && (!best || sub.length < best.length)) best = sub; }
+    if (best) { used.add(b.id); best.forEach(c => c.paid = 1); map[b.id] = { ok: true, txt: '✓ תואם ל' + best.map(lab).join(' + ') }; } });
+  S._bm = { src: S.bank, map }; return map;
+}
+function checkIssues() { const m = billMatches(); return (S.bank || []).filter(b => b.status === 'offset' && b.kind === 'card_bill' && !m[b.id]).length; }
 function checkHTML() {
   const bills = S.bank.filter(b => b.status === 'offset' && b.kind === 'card_bill');
   const cash = S.bank.filter(b => b.status === 'offset' && b.kind === 'cash');
@@ -1081,11 +1114,11 @@ function checkHTML() {
   return `<div class="panel"><div class="ph"><h2>איך התוכנה מקזזת</h2></div>
     <p class="muted" style="margin:0">כל תנועה מהבנק ומהאשראי נרשמת לבד ומקבלת קטגוריה. כדי שכלום לא ייספר פעמיים: החיוב החודשי של כרטיס אשראי בעו"ש לא נספר, כי העסקאות עצמן מגיעות מחברת האשראי. משיכת מזומן לא נספרת, כי את ההוצאות במזומן אתה רושם. אם רשמת ידנית משהו שמגיע גם מהבנק או מהאשראי, נשארים נתוני הבנק עם הקטגוריה שבחרת. מעשרות נספרים רק כשאתה רושם אותם (או העברה לנמען מהרשימה בהגדרות, כמו הורים). תרומה בכרטיס שלא רשמת כמעשרות נכנסת להוצאות, בקטגוריה "תרומות וצדקה".</p></div>
   <div class="panel"><div class="ph"><h2>חיובי כרטיסי אשראי</h2></div>
-    ${bills.map(b => { const m = cardMatch(b); const ok = m && m.d <= 1;
-      return ckRow(b, ok ? `<span class="tag ok">✓ תואם לעסקאות ב${SRC_NAME[m.k.split('|')[0]] || ''} ${esc(m.k.split('|')[1].slice(-4))}</span>`
-        : `<span class="tag no">${m ? `העסקאות שהגיעו: ₪${fmt(m.v)}, הפרש ₪${fmt(m.d)}` : 'לא נמצאו עסקאות של הכרטיס הזה'}</span>`,
-        ok ? '' : `<button class="btn sm soft" onclick="bankAct(${b.id},'count')">ספור כהוצאה</button>`); }).join('') || '<div class="empty">אין חיובי כרטיס בשנה הזו</div>'}
-    <p class="muted">אם כרטיס מסוים לא מחובר לגשר, לחץ "ספור כהוצאה" כדי שהחיוב שלו ייכנס בסכום אחד.</p></div>
+    ${(() => { const bm = billMatches(), bad = bills.filter(b => !bm[b.id]), good = bills.filter(b => bm[b.id]);
+      return (bad.length ? `<div class="note" style="margin-bottom:8px">⚠️ ${bad.length === 1 ? 'חיוב אחד' : bad.length + ' חיובים'} בעו"ש לא תואמים לאף כרטיס שמחובר לגשר. כנראה זה כרטיס שלא מחובר (למשל ויזה מחסני השוק, שנכשל בגשר). העסקאות שלו לא נכנסות להוצאות. אפשר לחבר אותו בגשר, או ללחוץ "ספור כהוצאה" כדי שהחיוב ייכנס בסכום אחד.</div>` : '')
+        + bad.map(b => ckRow(b, '<span class="tag no">לא נמצא כרטיס תואם</span>', `<button class="btn sm soft" onclick="bankAct(${b.id},'count')">ספור כהוצאה</button>`)).join('')
+        + (good.length ? `<details style="margin-top:8px"><summary style="cursor:pointer">${good.length} חיובים תואמים ✓</summary>${good.map(b => ckRow(b, `<span class="tag ok">${esc(bm[b.id].txt)}</span>`, '')).join('')}</details>` : '')
+        || '<div class="empty">אין חיובי כרטיס בשנה הזו</div>'; })()}</div>
   <div class="panel"><div class="ph"><h2>מזומן</h2></div>
     ${ms.map(x => `<div class="kv"><span>${x.m}: משכת ${M0(x.w)}, רשמת במזומן ${M0(x.r)}</span><b>${x.w - x.r > 1 ? `חסרים ₪${fmt0(x.w - x.r)}` : '✓'}</b></div>`).join('') || '<div class="empty">אין משיכות מזומן</div>'}
     ${cash.map(b => ckRow(b, '<span class="tag gr">משיכת מזומן</span>', `<button class="btn sm soft" onclick="bankAct(${b.id},'count')">ספור כהוצאה</button>`)).join('')}</div>
