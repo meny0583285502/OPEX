@@ -488,10 +488,12 @@ function bankBalance() {
   return { total, upcoming, today, pend, after: total + upcoming + pend, savings: sav.reduce((a, x) => a + x.balance, 0), hasSav: sav.length > 0,
     ledger: led, many: accs.length > 1 ? accs : null, upd: all.map(a => a.updated_at).sort().pop() };
 }
-// חיובים שהבנק כבר רשם להיום (חיוב כרטיס אשראי, הוראת קבע, משכנתא), אבל יורדים מהיתרה רק במהלך היום
+// חיובים שהבנק כבר רשם להיום (חיוב כרטיס אשראי, הוראת קבע, משכנתא), ועוד לא ירדו מהיתרה
 function bankToday(accs) {
-  const t = todayIso(), keys = new Set(accs.map(a => a.source + '|' + a.account));
-  return dedupePending((S.bank || []).filter(b => !CARD_SOURCES.includes(b.source) && keys.has(b.source + '|' + b.account) && b.amount < 0 && b.date >= t
+  const t = todayIso(), bal = {}; accs.forEach(a => bal[a.source + '|' + a.account] = a.balance);
+  // ירד כבר מהיתרה? משווים ליתרה שהייתה כשהחיוב הופיע לראשונה: אם היתרה ירדה מאז בסכום החיוב, הוא כבר בפנים
+  const notIn = b => b.bal_seen != null && (b.bal_seen - bal[b.source + '|' + b.account]) < Math.abs(b.amount) - 1;
+  return dedupePending((S.bank || []).filter(b => !CARD_SOURCES.includes(b.source) && (b.source + '|' + b.account) in bal && b.amount < 0 && b.date >= t && notIn(b)
     && (b.kind === 'card_bill' || /הו"ק|הוראת קבע|משכנתא|הלוואה|הרשאה/.test((b.description || '') + ' ' + (b.memo || '')) || ['דיור ומשכנתא', 'החזר חובות'].includes((catById(b.tcat) || {}).name))));
 }
 // אותו חיוב שהבנק עדכן (למשל חיוב כרטיס שהסכום שלו גדל): אותו חשבון, תאריך ותיאור, וסכום קרוב (עד 3%). לוקחים את הגדול
@@ -687,7 +689,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '15.12.26-ז';
+const APP_VERSION = '15.12.26-ח';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
