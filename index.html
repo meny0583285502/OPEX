@@ -693,13 +693,15 @@ function phoneBridgeHTML(step) {
   const c = phoneCmd();
   return `<div class="panel"><div class="ph"><h2>📲 הגשר בטלפון (אנדרואיד, בלי מחשב)</h2></div>
     <p style="margin:0;line-height:1.7">הטלפון עצמו מתחבר לבנק, לפי שעות קבועות וגם בלחיצה על 🔄. פותחים את הדף הזה <b>בטלפון</b>:</p>
-    ${step(1, 'מתקינים את Termux', `<a href="https://f-droid.org/packages/com.termux/" target="_blank" rel="noopener">הורדה מ-F-Droid</a> (לא מ-Google Play, שם הגרסה לא מתאימה). פותחים את Termux פעם אחת ומחכים שהוא יסיים להתכונן.`)}
+    ${step(1, 'מתקינים את Termux', `<a class="btn" style="display:block;text-align:center;margin:6px 0;text-decoration:none" href="https://f-droid.org/repo/com.termux_1002.apk">⬇ הורדת Termux (APK)</a>
+      פותחים את הקובץ שהורד ומתקינים (אם הטלפון שואל, מאשרים "התקנה ממקורות לא ידועים"). לא להתקין מ-Google Play, שם הגרסה לא מתאימה. פותחים את Termux פעם אחת ומחכים שהוא יסיים להתכונן.
+      <a href="https://f-droid.org/packages/com.termux/" target="_blank" rel="noopener">דף Termux ב-F-Droid</a>`)}
     ${step(2, 'מעתיקים את הפקודה', `<button class="btn" style="width:100%;margin:6px 0" onclick="connectPhone()">חבר גשר בטלפון (העתקת הפקודה)</button>
       ${c ? `<div style="direction:ltr;text-align:left;font:12px/1.5 monospace;background:var(--bg);border-radius:10px;padding:9px;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all">${esc(c)}</div>` : ''}
       <span class="muted">המפתח האישי שלך נמצא בתוך הפקודה. אל תשלח אותה לאחרים.</span>`)}
     ${step(3, 'מדביקים ב-Termux', `לוחצים לחיצה ארוכה על המסך השחור, בוחרים <b>Paste</b>, ואז Enter. ההתקנה לוקחת בערך 10 עד 20 דקות ומורידה כמה מאות מגה, עדיף ב-WiFi. לא סוגרים את Termux עד שכתוב "מוכן!".`)}
     ${step(4, 'מוסיפים את הבנקים', `בסוף נפתח <a href="http://127.0.0.1:17345" target="_blank" rel="noopener">דף ההגדרות של הגשר</a>. שם מוסיפים בנק וכרטיסים, קובעים שעות, ולוחצים "עדכן עכשיו".`)}
-    ${step(5, 'שהטלפון לא יעצור אותו', `הגדרות הטלפון ← אפליקציות ← Termux ← סוללה ← <b>ללא הגבלה</b>.<br>כדי שהגשר יעלה לבד אחרי כיבוי והדלקה: מתקינים גם את <a href="https://f-droid.org/packages/com.termux.boot/" target="_blank" rel="noopener">Termux:Boot</a> ופותחים אותו פעם אחת. בלעדיו, פשוט פותחים את Termux והגשר עולה.`)}
+    ${step(5, 'שהטלפון לא יעצור אותו', `הגדרות הטלפון ← אפליקציות ← Termux ← סוללה ← <b>ללא הגבלה</b>.<br>כדי שהגשר יעלה לבד אחרי כיבוי והדלקה: מתקינים גם את <a href="https://f-droid.org/repo/com.termux.boot_1000.apk">Termux:Boot (APK)</a> ופותחים אותו פעם אחת. בלעדיו, פשוט פותחים את Termux והגשר עולה.`)}
     <p class="muted" style="margin:0;line-height:1.7">פקודות ב-Termux: <code>kb status</code> מצב · <code>kb restart</code> הפעלה מחדש · <code>kb log</code> יומן · <code>kb update</code> עדכון גרסה · <code>kb stop</code> עצירה.
       אם הגשר פועל גם במחשב וגם בטלפון, שניהם יתחברו לבנק. אחרי שהטלפון עובד, כדאי לכבות במחשב (stop.bat).</p></div>`;
 }
@@ -738,7 +740,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '16.12.26-א';
+const APP_VERSION = '16.12.26-ב';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
