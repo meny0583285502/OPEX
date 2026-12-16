@@ -632,7 +632,7 @@ function meHTML() {
 }
 // ---------- גשר: הורדה, מדריך ומצב ----------
 const BRIDGE_ZIP = 'kaspei-bayit-bridge.zip';
-async function bridgeCheck() { S.bridgeSt = isPhone() ? false : ((await bridgeStatus(1500)) || false); try { S.remoteSt = await api('/api/sync-status'); } catch { S.remoteSt = null; } if (S.view === 'bridge' && !$('#mbg')) render(); }
+async function bridgeCheck() { S.bridgeSt = isPhone() && !lsGet('kb_termux') ? false : ((await bridgeStatus(1500)) || false); try { S.remoteSt = await api('/api/sync-status'); } catch { S.remoteSt = null; } if (S.view === 'bridge' && !$('#mbg')) render(); }
 function bridgeHTML() {
   if (S.bridgeSt === undefined) bridgeCheck();
   if (S.me === undefined || S.me === null) loadMe();
@@ -642,20 +642,21 @@ function bridgeHTML() {
     : st ? `<b style="color:var(--pos)">✓ הגשר רץ במחשב הזה</b> <span class="muted">(גרסה ${st.version || '?'}, ${st.accounts ? st.accounts.length : 0} חשבונות${st.configured ? '' : ', עוד לא הודבק מפתח'})</span>`
     : '<b style="color:var(--red)">הגשר לא רץ במחשב הזה</b> <span class="muted">(אם עוד לא התקנת, זה הזמן. אם התקנת, הרץ את update.bat)</span>';
   return `<div class="panel"><div class="ph"><h2>הגשר: חיבור לבנק ולאשראי</h2></div>
-    <p style="margin:0 0 10px;line-height:1.7">הגשר הוא תוכנה קטנה שרצה על המחשב שלך (Windows). הוא נכנס בשבילך לאתר הבנק ולאתרי כרטיסי האשראי, מושך את התנועות ושולח אותן למשתמש שלך כאן. <b>הסיסמאות לבנק נשמרות רק במחשב שלך</b> ולא נשלחות לשום מקום.</p>
-    <div style="padding:10px 12px;border-radius:12px;background:var(--bg)">${isPhone() ? '' : status + '<br>'}${(() => { const r = S.remoteSt; if (!r) return '';
+    <p style="margin:0 0 10px;line-height:1.7">הגשר הוא תוכנה קטנה שרצה על הטלפון שלך (אנדרואיד) או על המחשב שלך (Windows). הוא נכנס בשבילך לאתר הבנק ולאתרי כרטיסי האשראי, מושך את התנועות ושולח אותן למשתמש שלך כאן. <b>הסיסמאות לבנק נשמרות רק במכשיר שלך</b> ולא נשלחות לשום מקום.</p>
+    <div style="padding:10px 12px;border-radius:12px;background:var(--bg)">${isPhone() && !st ? '' : (isPhone() ? status.replace('במחשב הזה', 'בטלפון הזה') : status) + '<br>'}${(() => { const r = S.remoteSt; if (!r) return '';
       const sch = r.info && r.info.schedule ? ` · עדכון אוטומטי: ${esc(r.info.schedule)}` : '';
-      return r.online ? `<b style="color:var(--pos)">✓ הגשר במחשב מחובר</b> <span class="muted">(אפשר לעדכן גם מהטלפון${sch})</span>`
-        : `<b style="color:var(--red)">הגשר במחשב לא מחובר כרגע</b> <span class="muted">${r.seen ? '(נראה לאחרונה ' + ago(new Date(r.seen).toISOString()) + ')' : '(עדיין לא התחבר. צריך גשר בגרסה 6)'}</span>`; })()}
+      return r.online ? `<b style="color:var(--pos)">✓ הגשר מחובר</b> <span class="muted">(אפשר לעדכן מכל מכשיר${sch})</span>`
+        : `<b style="color:var(--red)">הגשר לא מחובר כרגע</b> <span class="muted">${r.seen ? '(נראה לאחרונה ' + ago(new Date(r.seen).toISOString()) + ')' : '(עדיין לא התחבר. צריך גשר בגרסה 6)'}</span>`; })()}
       <a href="#" onclick="S.bridgeSt=undefined;render();return false" style="margin-inline-start:8px">בדוק שוב</a></div>
-    <a class="btn" style="display:block;text-align:center;margin-top:14px;text-decoration:none" href="${BRIDGE_ZIP}" download>⬇ הורדת הגשר (קובץ zip)</a></div>
+    <a class="btn" style="display:block;text-align:center;margin-top:14px;text-decoration:none" href="${BRIDGE_ZIP}" download>⬇ הורדת הגשר למחשב (קובץ zip)</a></div>
+  ${phoneBridgeHTML(step)}
   <div class="panel"><div class="ph"><h2>📱 אפליקציה לטלפון (אנדרואיד) עם ווידג'ט</h2></div>
     <p style="margin:0;line-height:1.7">האפליקציה פותחת את כספי הבית במסך מלא, ומוסיפה ווידג'ט למסך הבית: יתרה, אשראי עד סוף החודש, אחרי האשראי וההוראות, ומזומן.
       הווידג'ט מציג את המספרים כפי שחושבו בפעם האחרונה שהאתר נפתח (במחשב או בטלפון), ומתעדכן כל חצי שעה או בלחיצה על ⟳.</p>
     <a class="btn" style="display:block;text-align:center;margin-top:12px;text-decoration:none" href="https://github.com/meny0583285502/OPEX/releases/download/apk/kaspei-bayit.apk">⬇ הורדת האפליקציה (APK)</a>
     <p class="muted" style="margin:10px 0 0;line-height:1.7">התקנה: פותחים את הקובץ שהורד ← אם הטלפון שואל, מאשרים "התקנה ממקורות לא ידועים" ← התקנה. פותחים את האפליקציה ומתחברים.
       ווידג'ט: לחיצה ארוכה על מקום ריק במסך הבית ← ווידג'טים ← כספי הבית.</p></div>
-  <div class="panel"><div class="ph"><h2>התקנה, צעד אחר צעד</h2></div>
+  <div class="panel"><div class="ph"><h2>התקנה במחשב, צעד אחר צעד</h2></div>
     ${step(1, 'מורידים ופורסים', `לוחצים על "הורדת הגשר" למעלה. בתיקיית ההורדות: קליק ימני על הקובץ ← "חלץ הכל". את התיקייה <b>kaspei-bayit-bridge</b> מעבירים למקום קבוע, <b>בנתיב בלי עברית</b>, למשל <code>C:\kaspei-bayit-bridge</code>.`)}
     ${step(2, 'מתקינים', `בתוך התיקייה לוחצים פעמיים על <b>install.bat</b>.<br>• אם Node.js לא מותקן, הקובץ מתקין אותו ומבקש להריץ את install.bat <b>שוב</b>.<br>• ההתקנה מורידה גם דפדפן פנימי בשביל הגשר, ולכן לוקחת כמה דקות.<br>• אם Windows מציג "Windows הגן על המחשב", לוחצים "מידע נוסף" ← "הפעל בכל זאת".<br>• בסוף נפתח לבד דף ההגדרות של הגשר: <a href="http://127.0.0.1:17345" target="_blank">http://127.0.0.1:17345</a>`)}
     ${step(3, 'מדביקים את המפתח האישי', `זה המפתח שמחבר את הגשר למשתמש שלך:
@@ -669,8 +670,38 @@ function bridgeHTML() {
     <div class="kv"><span><b>"ה-Worker החזיר שגיאה: לא מחובר"</b><br><span class="muted">המפתח בגשר לא נכון. מעתיקים אותו שוב מכאן (שלב 3) ומדביקים בגשר.</span></span></div>
     <div class="kv"><span><b>"הגשר לא עלה"</b><br><span class="muted">מריצים פעם אחת את update.bat מתיקיית הגשר. אם זה לא עוזר: start-visible.bat מפעיל אותו עם חלון, ושם רואים מה השגיאה.</span></span></div>
     <div class="kv"><span><b>בנק מסוים נכשל</b><br><span class="muted">בודקים בדף הגשר שהפרטים נכונים, ומעדכנים עם "הצג את הדפדפן" כדי לראות איפה ההתחברות נתקעת. לפעמים הבנק מבקש אישור חד פעמי באתר שלו.</span></span></div>
-    <div class="kv"><span><b>עדכון מהטלפון</b><br><span class="muted">העדכון מהבנק עובד רק מהמחשב שהגשר מותקן עליו. מהטלפון רואים ומסווגים את מה שכבר נמשך.</span></span></div>
+    <div class="kv"><span><b>עדכון מהטלפון</b><br><span class="muted">העדכון מהבנק יוצא מהמכשיר שהגשר מותקן עליו: הטלפון (דרך Termux) או המחשב. המכשיר הזה צריך להיות דלוק.</span></span></div>
     <div class="kv"><span><b>קבצים בתיקיית הגשר</b><br><span class="muted">stop.bat עוצר את הגשר · update.bat מפעיל אותו מחדש · start-visible.bat מפעיל עם חלון לבדיקות · bridge.log יומן</span></span></div></div>`;
+}
+// ---------- הגשר בטלפון (Termux): פקודת התקנה אחת, עם המפתח האישי בפנים ----------
+function phoneCmd() {
+  const k = S.me && S.me.import_key; if (!k || !/^[\w-]+$/.test(k)) return '';
+  return `curl -fsSL ${new URL('termux/install.sh', location.href.split(/[?#]/)[0]).href} -o ~/kb-install.sh && KB_KEY=${k} bash ~/kb-install.sh`;
+}
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch {}
+  const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch {} a.remove(); return ok;
+}
+async function connectPhone() {
+  if (!S.me) { try { S.me = await api('/api/me'); } catch (e) { return toast(e.message); } }
+  const c = phoneCmd(); if (!c) return toast('לא נמצא מפתח אישי. נסה לרענן את הדף');
+  const ok = await copyText(c); if (isPhone()) lsSet('kb_termux', '1'); render();
+  toast(ok ? 'הפקודה הועתקה. עכשיו מדביקים ב-Termux' : 'ההעתקה נחסמה. לחץ לחיצה ארוכה על הפקודה והעתק');
+}
+function phoneBridgeHTML(step) {
+  const c = phoneCmd();
+  return `<div class="panel"><div class="ph"><h2>📲 הגשר בטלפון (אנדרואיד, בלי מחשב)</h2></div>
+    <p style="margin:0;line-height:1.7">הטלפון עצמו מתחבר לבנק, לפי שעות קבועות וגם בלחיצה על 🔄. פותחים את הדף הזה <b>בטלפון</b>:</p>
+    ${step(1, 'מתקינים את Termux', `<a href="https://f-droid.org/packages/com.termux/" target="_blank" rel="noopener">הורדה מ-F-Droid</a> (לא מ-Google Play, שם הגרסה לא מתאימה). פותחים את Termux פעם אחת ומחכים שהוא יסיים להתכונן.`)}
+    ${step(2, 'מעתיקים את הפקודה', `<button class="btn" style="width:100%;margin:6px 0" onclick="connectPhone()">חבר גשר בטלפון (העתקת הפקודה)</button>
+      ${c ? `<div style="direction:ltr;text-align:left;font:12px/1.5 monospace;background:var(--bg);border-radius:10px;padding:9px;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all">${esc(c)}</div>` : ''}
+      <span class="muted">המפתח האישי שלך נמצא בתוך הפקודה. אל תשלח אותה לאחרים.</span>`)}
+    ${step(3, 'מדביקים ב-Termux', `לוחצים לחיצה ארוכה על המסך השחור, בוחרים <b>Paste</b>, ואז Enter. ההתקנה לוקחת בערך 10 עד 20 דקות ומורידה כמה מאות מגה, עדיף ב-WiFi. לא סוגרים את Termux עד שכתוב "מוכן!".`)}
+    ${step(4, 'מוסיפים את הבנקים', `בסוף נפתח <a href="http://127.0.0.1:17345" target="_blank" rel="noopener">דף ההגדרות של הגשר</a>. שם מוסיפים בנק וכרטיסים, קובעים שעות, ולוחצים "עדכן עכשיו".`)}
+    ${step(5, 'שהטלפון לא יעצור אותו', `הגדרות הטלפון ← אפליקציות ← Termux ← סוללה ← <b>ללא הגבלה</b>.<br>כדי שהגשר יעלה לבד אחרי כיבוי והדלקה: מתקינים גם את <a href="https://f-droid.org/packages/com.termux.boot/" target="_blank" rel="noopener">Termux:Boot</a> ופותחים אותו פעם אחת. בלעדיו, פשוט פותחים את Termux והגשר עולה.`)}
+    <p class="muted" style="margin:0;line-height:1.7">פקודות ב-Termux: <code>kb status</code> מצב · <code>kb restart</code> הפעלה מחדש · <code>kb log</code> יומן · <code>kb update</code> עדכון גרסה · <code>kb stop</code> עצירה.
+      אם הגשר פועל גם במחשב וגם בטלפון, שניהם יתחברו לבנק. אחרי שהטלפון עובד, כדאי לכבות במחשב (stop.bat).</p></div>`;
 }
 function copyKey() { const i = $('#myKey'); i.select(); try { navigator.clipboard.writeText(i.value); } catch { document.execCommand('copy'); } toast('המפתח הועתק'); }
 async function newKey() { if (!confirm('להחליף מפתח? הגשר יפסיק לעבוד עד שתדביק בו את המפתח החדש.')) return; try { const d = await api('/api/me/new-key', { method: 'POST' }); S.me.import_key = d.import_key; render(); toast('נוצר מפתח חדש'); } catch (e) { toast(e.message); } }
@@ -707,7 +738,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '15.12.26-יא';
+const APP_VERSION = '16.12.26-א';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -1165,30 +1196,31 @@ async function bankFile(inp) { const f = inp.files[0]; if (!f) return; try { con
 async function bridgeStatus(ms) {
   try { const ctl = new AbortController(); const h = setTimeout(() => ctl.abort(), ms || 2500); const r = await fetch(BRIDGE + '/api/status', { signal: ctl.signal }); clearTimeout(h); return await r.json(); } catch { return null; }
 }
-// טלפון / מחשב בלי גשר: מבקשים מהגשר שבמחשב לעדכן דרך השרת
+// מכשיר בלי גשר: מבקשים מהמכשיר שהגשר מותקן עליו (טלפון או מחשב) לעדכן, דרך השרת
 const isPhone = () => /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || document.documentElement.classList.contains('mob');
 async function remoteUpdate() {
-  S.syncing = true; S.syncStop = false; S.syncMsg = 'שולח בקשת עדכון למחשב…'; go('home');
+  S.syncing = true; S.syncStop = false; S.syncMsg = 'שולח בקשת עדכון לגשר…'; go('home');
   let d; try { d = await api('/api/sync-request', { method: 'POST' }); } catch (e) { S.syncing = false; S.syncMsg = 'לא הצלחתי לבקש עדכון: ' + e.message; render(); return; }
   if (!d.requested) {
     S.syncing = false;
-    S.syncMsg = d.seen ? `הגשר לא עובד כרגע (נראה לאחרונה ${ago(new Date(d.seen).toISOString())}). אנא הפעל אותו במחשב, או הדלק את המחשב.` : 'הגשר לא עובד כרגע. אנא הפעל אותו במחשב (בגרסה 6 ומעלה, עם "עדכון מהטלפון" מסומן).';
+    S.syncMsg = d.seen ? `הגשר לא עובד כרגע (נראה לאחרונה ${ago(new Date(d.seen).toISOString())}). אנא הפעל אותו: בטלפון פותחים את Termux, במחשב מדליקים את המחשב.` : 'הגשר לא עובד כרגע. אנא הפעל אותו: בטלפון פותחים את Termux, ובמחשב צריך גרסה 6 ומעלה עם "עדכון מהטלפון" מסומן.';
     render(); return;
   }
   const req = d.req, t0 = Date.now();
-  S.syncMsg = 'המחשב קיבל את הבקשה ומעדכן מהבנק… (בערך דקה)'; render();
-  while (!S.syncStop && Date.now() - t0 < 6 * 60000) {
+  S.syncMsg = 'הגשר קיבל את הבקשה ומעדכן מהבנק… (דקה עד כמה דקות)'; render();
+  while (!S.syncStop && Date.now() - t0 < 12 * 60000) {
     await new Promise(r => setTimeout(r, 4000));
     let x; try { x = await api('/api/sync-status'); } catch { continue; }
-    if (!x.taken || x.taken < req) { if (Date.now() - t0 > 75000) { S.syncing = false; S.syncMsg = 'הגשר במחשב לא הגיב לבקשה. כדאי לבדוק שהוא פועל.'; render(); return; } continue; }
-    S.syncMsg = 'המחשב מעדכן מהבנק… ' + Math.round((Date.now() - t0) / 1000) + ' שניות'; if (!$('#mbg')) render();
-    if (x.done && x.done >= x.taken) { await reloadAll(); S.syncing = false; S.syncMsg = 'עודכן מהמחשב. ' + (x.msg || ''); render(); setTimeout(() => { if (S.syncMsg.startsWith('עודכן מהמחשב')) { S.syncMsg = ''; if (!$('#mbg')) render(); } }, 15000); return; }
+    if (!x.taken || x.taken < req) { if (Date.now() - t0 > 75000) { S.syncing = false; S.syncMsg = 'הגשר לא הגיב לבקשה. כדאי לבדוק שהוא פועל.'; render(); return; } continue; }
+    S.syncMsg = 'הגשר מעדכן מהבנק… ' + Math.round((Date.now() - t0) / 1000) + ' שניות'; if (!$('#mbg')) render();
+    if (x.done && x.done >= x.taken) { await reloadAll(); S.syncing = false; S.syncMsg = 'עודכן מהגשר. ' + (x.msg || ''); render(); setTimeout(() => { if (S.syncMsg.startsWith('עודכן מהגשר')) { S.syncMsg = ''; if (!$('#mbg')) render(); } }, 15000); return; }
   }
-  if (!S.syncStop) { S.syncing = false; S.syncMsg = 'העדכון לוקח יותר מהרגיל. הנתונים ייכנסו כשהמחשב יסיים.'; render(); }
+  if (!S.syncStop) { S.syncing = false; S.syncMsg = 'העדכון לוקח יותר מהרגיל. הנתונים ייכנסו כשהגשר יסיים.'; render(); }
 }
 async function bridgeUpdate() {
   if (S.syncing) return;
-  if (isPhone()) return remoteUpdate();
+  // בטלפון: אם הגשר מותקן כאן (Termux) פונים אליו ישר, אחרת דרך השרת
+  if (isPhone()) { const here = lsGet('kb_termux') ? await bridgeStatus(1500) : null; if (S.syncing) return; if (!here || !here.accounts || !here.accounts.length) return remoteUpdate(); }
   S.syncing = true; S.syncStop = false; S.syncMsg = 'בודק את הגשר…'; go('home');
   let st = await bridgeStatus();
   if (!st) {
@@ -1220,7 +1252,7 @@ async function bridgeUpdate() {
 function stopSync() {
   S.syncStop = true; S.syncing = false; S.progress = null; autoAt = Date.now();
   try { sessionStorage.setItem('kb_nosync', String(Date.now())); } catch {}
-  S.syncMsg = 'העדכון נעצר. אם הגשר כבר התחבר לבנק, הוא יסיים ברקע במחשב והתנועות ייכנסו בפעם הבאה שתפתח את האתר.'; render();
+  S.syncMsg = 'העדכון נעצר. אם הגשר כבר התחבר לבנק, הוא יסיים ברקע והתנועות ייכנסו בפעם הבאה שתפתח את האתר.'; render();
   setTimeout(() => { if (S.syncMsg.startsWith('העדכון נעצר')) { S.syncMsg = ''; if (S.view === 'home' && !$('#mbg')) render(); } }, 12000);
 }
 const stopBtn = () => `<button class="btn sm" style="margin-top:8px;background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.4)" onclick="stopSync()">⏹ עצור עדכון</button>`;

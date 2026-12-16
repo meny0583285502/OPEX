@@ -1,0 +1,7 @@
+{
+  "name": "kaspei-bayit-bridge-phone",
+  "version": "7.0.0",
+  "private": true,
+  "main": "bridge.js",
+  "dependencies": { "israeli-bank-scrapers": "6.13.3" }
+}
