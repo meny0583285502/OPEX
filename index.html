@@ -757,7 +757,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '17.12.26-ה';
+const APP_VERSION = '17.12.26-ו';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -1217,7 +1217,7 @@ function checkHTML() {
     ${(() => { const ds = dismissed(), cm = cashMonths();
       return cm.map(x => `<div class="kv" style="align-items:center"><span>${x.m}: משכת ${M0(x.w)}${x.d ? `, הפקדת חזרה לבנק ${M0(x.d)}` : ''}, רשמת במזומן ${M0(x.r)}</span>
         <span style="display:flex;gap:6px;align-items:center">${x.miss > 1 && !ds.has(x.k) ? `<b style="cursor:pointer;text-decoration:underline dotted" title="רשום הוצאת מזומן" onclick="openTx({type:'expense',payment_method:'מזומן',amount:${Math.round(x.miss)}})">חסרים ₪${fmt0(x.miss)} — רשום</b><button class="btn sm soft" onclick="dismiss('${esc(x.k)}')">✓ טופל</button>` : x.miss > 1 ? `<span class="muted">טופל</span><button class="btn sm soft" onclick="dismiss('${esc(x.k)}',1)">↺</button>` : '<b>✓</b>'}</span></div>`).join('') || '<div class="empty">אין משיכות מזומן</div>'; })()}
-    ${cash.map(b => ckRow(b, '<span class="tag gr">משיכת מזומן</span>', `<button class="btn sm soft" onclick="bankAct(${b.id},'count')">ספור כהוצאה</button>`)).join('')}</div>
+    ${cash.map(b => ckRow(b, '<span class="tag gr">משיכת מזומן</span>', `<button class="btn sm" onclick="openTx({type:'expense',payment_method:'מזומן',amount:${Math.round(Math.abs(b.amount))}})">רשום פרטים</button><button class="btn sm soft" onclick="bankAct(${b.id},'count')">ספור כהוצאה</button>`)).join('')}</div>
   ${other.length ? `<div class="panel"><div class="ph"><h2>העברות שלא נספרו</h2></div>${other.map(b => ckRow(b, '<span class="tag gr">לא נספר</span>', `<button class="btn sm soft" onclick="bankAct(${b.id},'count')">ספור</button>`)).join('')}</div>` : ''}
   ${hidden.length ? `<div class="panel"><div class="ph"><h2>תנועות שביקשת לא לספור</h2></div>${hidden.map(b => ckRow(b, '', `<button class="btn sm soft" onclick="bankAct(${b.id},'count')">החזר</button>`)).join('')}</div>` : ''}
   <div class="panel"><div class="ph"><h2>ייבוא קובץ</h2></div><p class="muted">קובץ JSON מכספיון. תנועות שכבר יובאו לא ייכנסו שוב.</p><input type="file" accept=".json,application/json" onchange="bankFile(this)"></div>`;
