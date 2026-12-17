@@ -307,9 +307,11 @@ function upcomingRecurring() {
   const skip = skippedRec();
   const isRec = x => x.type !== 'income' && !x.flag && x.source === 'bank' && x.payment_method !== 'אשראי' && x.payment_method !== 'מזומן'
     && (x.payment_method === 'הוראת קבע' || /משכנתא|הלוואה|הו"ק/.test(x.description + ' ' + (x.note || '')) || ['דיור ומשכנתא', 'החזר חובות'].includes(catById(x.category_id)?.name));
-  const last = {};
-  (S.recent || []).filter(isRec).forEach(x => { const k = skipKey(x); if (!last[k] || x.date > last[k].date) last[k] = x; });
-  const items = Object.values(last).filter(x => !skip.includes(skipKey(x))).map(x => {
+  const last = {}; const recDebits = (S.recent || []).filter(isRec); const tIso = todayIso();
+  recDebits.forEach(x => { const k = skipKey(x); if (!last[k] || x.date > last[k].date) last[k] = x; });
+  // אם כבר ירד חיוב בסכום דומה אחרי החיוב הזה ועד היום — המשכנתא/הו"ק כבר ירדה החודש (גם אם התיאור השתנה), לא להקרין שוב
+  const superseded = x => recDebits.some(y => y !== x && y.date > x.date && y.date <= tIso && Math.abs(y.amount - x.amount) <= Math.abs(x.amount) * 0.03);
+  const items = Object.values(last).filter(x => !skip.includes(skipKey(x)) && !superseded(x)).map(x => {
     const d = isoToDate(x.date); const n = new Date(d.getFullYear(), d.getMonth() + 1, Math.min(d.getDate(), new Date(d.getFullYear(), d.getMonth() + 2, 0).getDate()), 12);
     return { r: { name: x.description + (x.note && /הלוואה|משכנתא/.test(x.note) ? '' : ''), amount: x.amount, kind: catById(x.category_id)?.name || '' }, src: x, date: dateToIso(n) };
   }).filter(x => { const dd = isoToDate(x.date); return dd >= new Date(t.getTime() - 7 * 864e5) && dd <= end; }).map(x => (x.late = x.date < todayIso(), x)).sort((a, b) => a.date.localeCompare(b.date));
@@ -740,7 +742,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '16.12.26-ב';
+const APP_VERSION = '17.12.26-א';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
