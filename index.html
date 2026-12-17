@@ -649,26 +649,20 @@ function bridgeHTML() {
   const status = st === undefined ? '<span class="muted">בודק אם הגשר רץ במחשב הזה…</span>'
     : st ? `<b style="color:var(--pos)">✓ הגשר רץ במחשב הזה</b> <span class="muted">(גרסה ${st.version || '?'}, ${st.accounts ? st.accounts.length : 0} חשבונות${st.configured ? '' : ', עוד לא הודבק מפתח'})</span>`
     : '<b style="color:var(--red)">הגשר לא רץ במחשב הזה</b> <span class="muted">(אם עוד לא התקנת, זה הזמן. אם התקנת, הרץ את update.bat)</span>';
-  return `<div class="panel"><div class="ph"><h2>הגשר: חיבור לבנק ולאשראי</h2></div>
-    <p style="margin:0 0 10px;line-height:1.7">הגשר הוא תוכנה קטנה שרצה על הטלפון שלך (אנדרואיד) או על המחשב שלך (Windows). הוא נכנס בשבילך לאתר הבנק ולאתרי כרטיסי האשראי, מושך את התנועות ושולח אותן למשתמש שלך כאן. <b>הסיסמאות לבנק נשמרות רק במכשיר שלך</b> ולא נשלחות לשום מקום.</p>
-    <div style="padding:10px 12px;border-radius:12px;background:var(--bg)">${isPhone() && !st ? '' : (isPhone() ? status.replace('במחשב הזה', 'בטלפון הזה') : status) + '<br>'}${(() => { const r = S.remoteSt; if (!r) return '';
+  const localHost = !!st;
+  const keyField = `<div style="display:flex;gap:8px;margin:8px 0"><input id="myKey" readonly value="${esc(m && m.import_key || '')}" style="direction:ltr;font-family:monospace" onclick="this.select()"><button class="btn sm" onclick="copyKey()">העתקה</button></div>`;
+  const statusBox = `<div style="padding:10px 12px;border-radius:12px;background:var(--bg)">${isPhone() && !st ? '' : (isPhone() ? status.replace('במחשב הזה', 'בטלפון הזה') : status) + '<br>'}${(() => { const r = S.remoteSt; if (!r) return '';
       const sch = r.info && r.info.schedule ? ` · עדכון אוטומטי: ${esc(r.info.schedule)}` : '';
       return r.online ? `<b style="color:var(--pos)">✓ הגשר מחובר</b> <span class="muted">(אפשר לעדכן מכל מכשיר${sch})</span>`
-        : `<b style="color:var(--red)">הגשר לא מחובר כרגע</b> <span class="muted">${r.seen ? '(נראה לאחרונה ' + ago(new Date(r.seen).toISOString()) + ')' : '(עדיין לא התחבר. צריך גשר בגרסה 6)'}</span>`; })()}
-      <a href="#" onclick="S.bridgeSt=undefined;render();return false" style="margin-inline-start:8px">בדוק שוב</a></div>
-    <a class="btn" style="display:block;text-align:center;margin-top:14px;text-decoration:none" href="${BRIDGE_ZIP}" download>⬇ הורדת הגשר למחשב (קובץ zip)</a></div>
-  ${phoneBridgeHTML(step)}
-  <div class="panel"><div class="ph"><h2>📱 אפליקציה לטלפון (אנדרואיד) עם ווידג'ט</h2></div>
-    <p style="margin:0;line-height:1.7">האפליקציה פותחת את כספי הבית במסך מלא, ומוסיפה ווידג'ט למסך הבית: יתרה, אשראי עד סוף החודש, אחרי האשראי וההוראות, ומזומן.
-      הווידג'ט מציג את המספרים כפי שחושבו בפעם האחרונה שהאתר נפתח (במחשב או בטלפון), ומתעדכן כל חצי שעה או בלחיצה על ⟳.</p>
-    <a class="btn" style="display:block;text-align:center;margin-top:12px;text-decoration:none" href="https://github.com/meny0583285502/OPEX/releases/download/apk/kaspei-bayit.apk">⬇ הורדת האפליקציה (APK)</a>
-    <p class="muted" style="margin:10px 0 0;line-height:1.7">התקנה: פותחים את הקובץ שהורד ← אם הטלפון שואל, מאשרים "התקנה ממקורות לא ידועים" ← התקנה. פותחים את האפליקציה ומתחברים.
-      ווידג'ט: לחיצה ארוכה על מקום ריק במסך הבית ← ווידג'טים ← כספי הבית.</p></div>
+        : `<b style="color:var(--red)">הגשר לא מחובר כרגע</b> <span class="muted">${r.seen ? '(נראה לאחרונה ' + ago(new Date(r.seen).toISOString()) + ')' : '(עדיין לא התחבר)'}</span>`; })()}
+      <a href="#" onclick="S.bridgeSt=undefined;render();return false" style="margin-inline-start:8px">בדוק שוב</a></div>`;
+  const dlBtn = `<a class="btn" style="display:block;text-align:center;margin-top:14px;text-decoration:none" href="${BRIDGE_ZIP}" download>⬇ הורדת הגשר למחשב (קובץ zip)</a>`;
+  const installGuide = `${phoneBridgeHTML(step)}
   <div class="panel"><div class="ph"><h2>התקנה במחשב, צעד אחר צעד</h2></div>
     ${step(1, 'מורידים ופורסים', `לוחצים על "הורדת הגשר" למעלה. בתיקיית ההורדות: קליק ימני על הקובץ ← "חלץ הכל". את התיקייה <b>kaspei-bayit-bridge</b> מעבירים למקום קבוע, <b>בנתיב בלי עברית</b>, למשל <code>C:\kaspei-bayit-bridge</code>.`)}
     ${step(2, 'מתקינים', `בתוך התיקייה לוחצים פעמיים על <b>install.bat</b>.<br>• אם Node.js לא מותקן, הקובץ מתקין אותו ומבקש להריץ את install.bat <b>שוב</b>.<br>• ההתקנה מורידה גם דפדפן פנימי בשביל הגשר, ולכן לוקחת כמה דקות.<br>• אם Windows מציג "Windows הגן על המחשב", לוחצים "מידע נוסף" ← "הפעל בכל זאת".<br>• בסוף נפתח לבד דף ההגדרות של הגשר: <a href="http://127.0.0.1:17345" target="_blank">http://127.0.0.1:17345</a>`)}
     ${step(3, 'מדביקים את המפתח האישי', `זה המפתח שמחבר את הגשר למשתמש שלך:
-      <div style="display:flex;gap:8px;margin:8px 0"><input id="myKey" readonly value="${esc(m && m.import_key || '')}" style="direction:ltr;font-family:monospace" onclick="this.select()"><button class="btn sm" onclick="copyKey()">העתקה</button></div>
+      <div style="display:flex;gap:8px;margin:8px 0"><input id="myKey2" readonly value="${esc(m && m.import_key || '')}" style="direction:ltr;font-family:monospace" onclick="this.select()"><button class="btn sm" onclick="copyKey('myKey2')">העתקה</button></div>
       בדף ההגדרות של הגשר מדביקים אותו בשדה <b>IMPORT_KEY</b> ← <b>שמור</b> ← <b>"בדוק חיבור ל-Worker"</b>. צריך להופיע ✓.`)}
     ${step(4, 'מוסיפים את הבנק ואת כרטיסי האשראי', `באותו דף: בוחרים את הבנק או את חברת האשראי (כאל, מקס, ישראכרט...) וממלאים את פרטי הכניסה <b>כמו באתר שלהם</b>. מוסיפים חשבון לכל בנק ולכל חברת אשראי.`)}
     ${step(5, 'מעדכנים בפעם הראשונה', `לוחצים <b>"עדכן עכשיו"</b> בדף הגשר. בפעם הראשונה כדאי לסמן <b>"הצג את הדפדפן"</b> כדי לראות שההתחברות לבנק עוברת. אחרי שזה עובד, אפשר לבטל את הסימון.`)}
@@ -680,6 +674,20 @@ function bridgeHTML() {
     <div class="kv"><span><b>בנק מסוים נכשל</b><br><span class="muted">בודקים בדף הגשר שהפרטים נכונים, ומעדכנים עם "הצג את הדפדפן" כדי לראות איפה ההתחברות נתקעת. לפעמים הבנק מבקש אישור חד פעמי באתר שלו.</span></span></div>
     <div class="kv"><span><b>עדכון מהטלפון</b><br><span class="muted">העדכון מהבנק יוצא מהמכשיר שהגשר מותקן עליו: הטלפון (דרך Termux) או המחשב. המכשיר הזה צריך להיות דלוק.</span></span></div>
     <div class="kv"><span><b>קבצים בתיקיית הגשר</b><br><span class="muted">stop.bat עוצר את הגשר · update.bat מפעיל אותו מחדש · start-visible.bat מפעיל עם חלון לבדיקות · bridge.log יומן</span></span></div></div>`;
+  if (localHost) {
+    return `<div class="panel"><div class="ph"><h2>הגשר: חיבור לבנק ולאשראי</h2></div>
+    <p style="margin:0 0 10px;line-height:1.7">הגשר הוא תוכנה קטנה שרצה על המחשב הזה (או על הטלפון), נכנס בשבילך לבנק ולאשראי, מושך את התנועות ושולח אותן לאתר. <b>הסיסמאות נשמרות רק במכשיר הזה.</b></p>
+    ${statusBox}${dlBtn}</div>
+  ${installGuide}`;
+  }
+  return `<div class="panel"><div class="ph"><h2>הגשר: עדכון מהבנק</h2></div>
+    ${statusBox}
+    <div style="margin-top:12px;line-height:1.8">כדי למשוך תנועות חדשות מהבנק, לחץ על <b>🔄</b> למעלה. העדכון מתבצע דרך המחשב שמריץ את הגשר עבורך, שצריך להיות דלוק באותו רגע. <b>אין צורך להתקין כאן כלום.</b></div>
+    <div style="margin-top:12px;line-height:1.8">אם מישהו אחר מריץ עבורך את הגשר — שלח לו את המפתח האישי שלך, והוא יחבר אותך:</div>
+    ${keyField}</div>
+  <div class="panel"><details><summary style="cursor:pointer;font-weight:700;font-size:16px">⚙️ להקמת גשר משלך במחשב או בטלפון (למתקדמים)</summary>
+    <p class="muted" style="margin:10px 0;line-height:1.7">רק אם אתה רוצה שהמשיכה מהבנק תרוץ מהמכשיר הזה. אחרת, התעלם מזה ופשוט לחץ 🔄 למעלה.</p>
+    ${dlBtn}${installGuide}</details></div>`;
 }
 // ---------- הגשר בטלפון (Termux): פקודת התקנה אחת, עם המפתח האישי בפנים ----------
 function phoneCmd() {
@@ -713,7 +721,7 @@ function phoneBridgeHTML(step) {
     <p class="muted" style="margin:0;line-height:1.7">פקודות ב-Termux: <code>kb status</code> מצב · <code>kb restart</code> הפעלה מחדש · <code>kb log</code> יומן · <code>kb update</code> עדכון גרסה · <code>kb stop</code> עצירה.
       אם הגשר פועל גם במחשב וגם בטלפון, שניהם יתחברו לבנק. אחרי שהטלפון עובד, כדאי לכבות במחשב (stop.bat).</p></div>`;
 }
-function copyKey() { const i = $('#myKey'); i.select(); try { navigator.clipboard.writeText(i.value); } catch { document.execCommand('copy'); } toast('המפתח הועתק'); }
+function copyKey(id) { const i = $('#' + (id || 'myKey')); if (!i) return; i.select(); try { navigator.clipboard.writeText(i.value); } catch { document.execCommand('copy'); } toast('המפתח הועתק'); }
 async function newKey() { if (!confirm('להחליף מפתח? הגשר יפסיק לעבוד עד שתדביק בו את המפתח החדש.')) return; try { const d = await api('/api/me/new-key', { method: 'POST' }); S.me.import_key = d.import_key; render(); toast('נוצר מפתח חדש'); } catch (e) { toast(e.message); } }
 async function chPass() { try { await api('/api/me/password', { method: 'POST', body: { old: $('#opw').value, password: $('#npw').value } }); toast('הסיסמה הוחלפה'); render(); } catch (e) { toast(e.message); } }
 async function loadUsers() { try { const d = await api('/api/users'); const el = $('#usersList'); if (el) el.innerHTML = d.items.length ? d.items.map(u => `<div class="kv"><span>${esc(u.username)}<br><span class="muted">נרשם ${gDate(String(u.created_at).slice(0, 10))}</span></span><span class="muted">${u.n} רישומים</span></div>`).join('') : 'עדיין אין משתמשים נוספים'; } catch (e) { toast(e.message); } }
@@ -748,7 +756,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '17.12.26-ב';
+const APP_VERSION = '17.12.26-ג';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
