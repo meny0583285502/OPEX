@@ -65,6 +65,7 @@ nav.bn .ls{display:none}
 html.mob nav.bn .lf{display:none}html.mob nav.bn .ls{display:inline}html.mob nav.bn button{font-size:10px}
 @media(max-width:480px){nav.bn button{font-size:10px}nav.bn svg{width:20px;height:20px}}
 .flagtag{display:inline-block;font-size:11.5px;font-weight:600;border-radius:999px;padding:1px 8px;margin-inline-start:6px;background:#FFF1D6;color:#8A5300}
+.kindtag{display:inline-block;font-size:11px;font-weight:600;border-radius:999px;padding:1px 7px;margin-inline-start:6px;background:#E8EDF2;color:#51637A}
 .row.flagged .a{color:var(--muted)}
 .actions-row{display:flex;gap:8px;margin-bottom:12px}
 .act{flex:1;border:0;background:var(--card);border-radius:16px;padding:12px 6px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:14px}
@@ -756,7 +757,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '17.12.26-ד';
+const APP_VERSION = '17.12.26-ה';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -823,10 +824,16 @@ function statement(list) {
   return order.map(d => { const net = days[d].filter(t => !t.move).reduce((a, t) => a + (t.type === 'income' ? t.amount : -t.amount), 0);
     return `<div class="day"><span>יום ${WD[isoToDate(d).getDay()]}, ${hDate(d)} (${gDate(d)})</span><span class="num">${days[d].every(t => t.move) ? '' : (net >= 0 ? '+' : '−') + '₪' + fmt0(Math.abs(net))}</span></div>${days[d].map(rowHTML).join('')}`; }).join('');
 }
+function kindTag(t) {
+  const k = t.move || t.kind || '';
+  let lbl = k === 'cash_dep' ? 'הפקדה' : k === 'cash' ? 'מזומן' : k === 'internal' ? 'העברה'
+    : t.payment_method === 'הוראת קבע' ? 'הוראת קבע' : t.payment_method === 'מזומן' ? 'מזומן' : '';
+  return lbl ? `<span class="kindtag">${lbl}</span>` : '';
+}
 function rowHTML(t) {
   if (t.move) { const dep = t.move === 'cash_dep';
     return `<div class="row" style="opacity:.85" onclick="go('check')"><div class="ic" style="background:var(--brand-soft)">${dep ? '🏦' : '💵'}</div>
-      <div style="min-width:0"><div class="n">${esc(t.description)}</div><div class="s">${dep ? 'הפקדת מזומן: מהארנק לבנק. לא הכנסה, ויורד מהמזומן' : 'משיכת מזומן: מהבנק לארנק. לא הוצאה, ונכנס למזומן'}</div></div>
+      <div style="min-width:0"><div class="n">${esc(t.description)}${kindTag(t)}</div><div class="s">${dep ? 'הפקדת מזומן: מהארנק לבנק. לא הכנסה, ויורד מהמזומן' : 'משיכת מזומן: מהבנק לארנק. לא הוצאה, ונכנס למזומן'}</div></div>
       <div class="a num" style="color:var(--muted)">${dep ? '+' : '−'}₪${fmt(t.amount)}<small>העברה</small></div></div>`; }
   const c = catById(t.category_id);
   const icon = t.type === 'maaser' ? '🪙' : (c?.icon || (t.type === 'income' ? '+' : '•'));
@@ -835,7 +842,7 @@ function rowHTML(t) {
   const sub = [t.type === 'maaser' ? 'מעשרות' : c?.name, pay].filter(Boolean).map(esc).join(' | ');
   const ft = t.flag ? `<span class="flagtag">${t.flag === 'lent' ? 'חוב' : 'פיקדון'}${t.party ? ': ' + esc(t.party) : ''}</span>` : '';
   return `<div class="row ${t.type}${t.flag ? ' flagged' : ''}" onclick="openTx(${t.id})"><div class="ic" style="background:${bg}">${icon}</div>
-    <div style="min-width:0"><div class="n">${esc(t.description || TYPE_LABEL[t.type])}${t.has_receipt ? ' 📎' : ''}${ft}</div><div class="s">${t.note ? '📝 ' + esc(t.note) + ' | ' : ''}${sub}</div></div>
+    <div style="min-width:0"><div class="n">${esc(t.description || TYPE_LABEL[t.type])}${t.has_receipt ? ' 📎' : ''}${ft}${kindTag(t)}</div><div class="s">${t.note ? '📝 ' + esc(t.note) + ' | ' : ''}${sub}</div></div>
     <div class="a num">${t.type === 'income' ? '+' : '−'}₪${fmt(t.amount)}${t.source === 'bank' ? '' : '<small>ידני</small>'}</div></div>`;
 }
 
@@ -1102,11 +1109,14 @@ function acctHTML() {
   let lastD = '';
   const list = rows.map(b => { const head = b.date !== lastD ? `<div class="day"><span>יום ${WD[isoToDate(b.date).getDay()]}, ${hDate(b.date)} (${gDate(b.date)})</span></div>` : ''; lastD = b.date;
     const tx = b.tx_id ? (S.txs || []).find(x => x.id === b.tx_id) : null;
-    const badge = b.tflag ? '<span class="flagtag">' + (b.tflag === 'lent' ? 'חוב' : 'פיקדון') + '</span>'
+    const ignored = b.status === 'ignored';
+    const badge = ignored ? '<span class="flagtag" style="background:#F3E3DE;color:#9A4A33">לא נספר — החזר</span>'
+      : b.tflag ? '<span class="flagtag">' + (b.tflag === 'lent' ? 'חוב' : 'פיקדון') + '</span>'
       : (tx && tx.type === 'income' && !tx.maaser_liable ? '<span class="flagtag">לא במעשר</span>' : '');
-    return head + `<div class="row" ${b.tx_id ? `onclick="openTxAny(${b.tx_id})"` : ''} style="${pendIds.has(b.id) ? 'opacity:.75' : ''}">
+    const click = ignored ? `onclick="restoreBank(${b.id})"` : (b.tx_id ? `onclick="openTxAny(${b.tx_id})"` : '');
+    return head + `<div class="row" ${click} style="${pendIds.has(b.id) ? 'opacity:.75' : ''}">
       <div class="ic" style="background:var(--brand-soft)">${b.amount > 0 ? '⬆' : '⬇'}</div>
-      <div style="min-width:0"><div class="n">${esc(b.description || '')}${badge}</div><div class="s">${esc([tag(b), pendIds.has(b.id) ? 'רשום להיום, עוד לא ירד מהיתרה' : '', (b.memo || '').slice(0, 60)].filter(Boolean).join(' · '))}</div></div>
+      <div style="min-width:0"><div class="n">${esc(b.description || '')}${badge}${kindTag(b)}</div><div class="s">${esc([tag(b), pendIds.has(b.id) ? 'רשום להיום, עוד לא ירד מהיתרה' : '', (b.memo || '').slice(0, 60)].filter(Boolean).join(' · '))}</div></div>
       <div class="a num" style="color:${b.amount > 0 ? 'var(--pos)' : 'inherit'}">${b.amount > 0 ? '+' : '−'}₪${fmt(Math.abs(b.amount))}<small>${b._bal == null ? '' : 'יתרה ' + fmt0(b._bal)}</small></div></div>`; }).join('');
   return `<div class="panel"><div class="ph"><h2>עו"ש</h2><button class="l" onclick="go('home')">חזרה</button></div>
     <div class="chips" style="flex-wrap:wrap">${accs.map((a, i) => `<button class="chip ${accKey(a) === accKey(acc) ? 'on' : ''}" onclick="S.acctSel='${esc(accKey(a))}';render()">${esc(accLabel(a))}</button>`).join('')}</div>
@@ -1137,8 +1147,8 @@ function cardsHTML() {
   ${S.cycle ? `<div class="panel"><div class="ph"><h2>${!past ? 'יירד' : sel !== 'all' && cycleLabel(...sel.split('|'), S.cycle) === 'עוד לא ירד' ? 'היה אמור לרדת, עוד לא ירד מהבנק,' : 'ירד'} ב-${gDate(S.cycle)} (${hDate(S.cycle)})</h2><b>${M(total)}</b></div>
     <div class="muted">${items.length} עסקאות${sel === 'all' ? ', כל הכרטיסים' : ', ' + esc(cardLabel(...sel.split('|')))}${bills.length ? `. בעו"ש ירד באותו תאריך: ${bills.map(b => `${esc(b.description)} ${M(-b.amount)}`).join(', ')}` : ''}</div>
     ${Object.keys(byCat).length ? `<div style="margin:8px 0">${Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="tag gr" style="margin:2px">${esc(k)} ${M0(v)}</span>`).join('')}</div>` : ''}
-    ${items.map(b => { const c = catById(b.tcat); return `<div class="row ${b.ttype || 'expense'}" onclick="${b.tx_id ? `openTxAny(${b.tx_id})` : ''}"><div class="ic" style="background:${b.ttype === 'maaser' ? 'var(--maa-soft)' : (c?.color || '#94A3B8') + '1F'}">${b.ttype === 'maaser' ? '🪙' : (c?.icon || '•')}</div>
-      <div style="min-width:0"><div class="n">${esc(b.tdesc || b.description)}${b.tflag ? '<span class="flagtag">' + (b.tflag === 'lent' ? 'חוב' : 'פיקדון') + '</span>' : ''}</div><div class="s">${hDate(b.date)} (${gDate(b.date)}) | ${esc(b.ttype === 'maaser' ? 'מעשרות' : c?.name || '')}${sel === 'all' ? ' | 💳 ' + esc(cardLabel(b.source, b.account)) : ''}</div></div>
+    ${items.map(b => { const c = catById(b.tcat); const ign = b.status === 'ignored'; return `<div class="row ${b.ttype || 'expense'}" onclick="${ign ? `restoreBank(${b.id})` : (b.tx_id ? `openTxAny(${b.tx_id})` : '')}"><div class="ic" style="background:${b.ttype === 'maaser' ? 'var(--maa-soft)' : (c?.color || '#94A3B8') + '1F'}">${b.ttype === 'maaser' ? '🪙' : (c?.icon || '•')}</div>
+      <div style="min-width:0"><div class="n">${esc(b.tdesc || b.description)}${ign ? '<span class="flagtag" style="background:#F3E3DE;color:#9A4A33">לא נספר — החזר</span>' : b.tflag ? '<span class="flagtag">' + (b.tflag === 'lent' ? 'חוב' : 'פיקדון') + '</span>' : ''}</div><div class="s">${hDate(b.date)} (${gDate(b.date)}) | ${esc(b.ttype === 'maaser' ? 'מעשרות' : c?.name || '')}${sel === 'all' ? ' | 💳 ' + esc(cardLabel(b.source, b.account)) : ''}</div></div>
       <div class="a num">${b.amount < 0 ? '−' : '+'}₪${fmt(Math.abs(b.amount))}</div></div>`; }).join('') || '<div class="empty">אין עסקאות</div>'}</div>` : '<div class="panel"><div class="empty">אין עדיין עסקאות אשראי</div></div>'}`;
 }
 async function openTxAny(id) {
@@ -1206,13 +1216,14 @@ function checkHTML() {
   <div class="panel"><div class="ph"><h2>מזומן</h2></div>
     ${(() => { const ds = dismissed(), cm = cashMonths();
       return cm.map(x => `<div class="kv" style="align-items:center"><span>${x.m}: משכת ${M0(x.w)}${x.d ? `, הפקדת חזרה לבנק ${M0(x.d)}` : ''}, רשמת במזומן ${M0(x.r)}</span>
-        <span style="display:flex;gap:6px;align-items:center">${x.miss > 1 && !ds.has(x.k) ? `<b>חסרים ₪${fmt0(x.miss)}</b><button class="btn sm soft" onclick="dismiss('${esc(x.k)}')">✓ טופל</button>` : x.miss > 1 ? `<span class="muted">טופל</span><button class="btn sm soft" onclick="dismiss('${esc(x.k)}',1)">↺</button>` : '<b>✓</b>'}</span></div>`).join('') || '<div class="empty">אין משיכות מזומן</div>'; })()}
+        <span style="display:flex;gap:6px;align-items:center">${x.miss > 1 && !ds.has(x.k) ? `<b style="cursor:pointer;text-decoration:underline dotted" title="רשום הוצאת מזומן" onclick="openTx({type:'expense',payment_method:'מזומן',amount:${Math.round(x.miss)}})">חסרים ₪${fmt0(x.miss)} — רשום</b><button class="btn sm soft" onclick="dismiss('${esc(x.k)}')">✓ טופל</button>` : x.miss > 1 ? `<span class="muted">טופל</span><button class="btn sm soft" onclick="dismiss('${esc(x.k)}',1)">↺</button>` : '<b>✓</b>'}</span></div>`).join('') || '<div class="empty">אין משיכות מזומן</div>'; })()}
     ${cash.map(b => ckRow(b, '<span class="tag gr">משיכת מזומן</span>', `<button class="btn sm soft" onclick="bankAct(${b.id},'count')">ספור כהוצאה</button>`)).join('')}</div>
   ${other.length ? `<div class="panel"><div class="ph"><h2>העברות שלא נספרו</h2></div>${other.map(b => ckRow(b, '<span class="tag gr">לא נספר</span>', `<button class="btn sm soft" onclick="bankAct(${b.id},'count')">ספור</button>`)).join('')}</div>` : ''}
   ${hidden.length ? `<div class="panel"><div class="ph"><h2>תנועות שביקשת לא לספור</h2></div>${hidden.map(b => ckRow(b, '', `<button class="btn sm soft" onclick="bankAct(${b.id},'count')">החזר</button>`)).join('')}</div>` : ''}
   <div class="panel"><div class="ph"><h2>ייבוא קובץ</h2></div><p class="muted">קובץ JSON מכספיון. תנועות שכבר יובאו לא ייכנסו שוב.</p><input type="file" accept=".json,application/json" onchange="bankFile(this)"></div>`;
 }
 async function bankAct(id, act) { try { await api(`/api/bank/${id}/${act}`, { method: 'POST' }); await loadBoot(); await loadYear(); render(); toast(act === 'count' ? 'נספר' : 'עודכן'); } catch (e) { toast(e.message); } }
+async function restoreBank(id) { if (confirm('להחזיר את התנועה הזו לספירה?')) await bankAct(id, 'count'); }
 async function bankFile(inp) { const f = inp.files[0]; if (!f) return; try { const r = await api('/api/bank/import', { method: 'POST', body: JSON.parse(await f.text()) }); toast(`נוספו ${r.added} תנועות`); await reloadAll(); } catch (e) { toast('שגיאה: ' + e.message); } }
 async function bridgeStatus(ms) {
   try { const ctl = new AbortController(); const h = setTimeout(() => ctl.abort(), ms || 2500); const r = await fetch(BRIDGE + '/api/status', { signal: ctl.signal }); clearTimeout(h); return await r.json(); } catch { return null; }
@@ -1587,7 +1598,7 @@ function drawForm() {
     </div>`);
   if (!F.id && !F.amount) setTimeout(() => $('#fAmount')?.focus(), 60);
 }
-function setFlag(v) { keep(); F.flag = v; if (v && !F.party) F.party = ''; drawForm(); }
+function setFlag(v) { keep(); F.flag = v; if (v && !F.party) F.party = ''; if (v && F.type === 'income') F.maaser_liable = 0; drawForm(); }
 function keep() { F.amount = $('#fAmount')?.value ?? F.amount; F.description = $('#fDesc')?.value ?? F.description; }
 function setType(t) { keep(); if (t === F.type) return; F.type = t; F.category_id = t === 'maaser' ? null : suggest(F.description, t); if (!F.id) F.catTouched = false; drawForm(); }
 function pickCat(id) { F.category_id = id; F.catTouched = true; if (F.type === 'income' && !F.id) { F.maaser_liable = catById(id)?.maaser_liable ?? 1; const l = $('#fLiable'); if (l) l.checked = !!F.maaser_liable; } redrawCats(); }
