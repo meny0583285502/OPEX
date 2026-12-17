@@ -756,7 +756,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '17.12.26-ג';
+const APP_VERSION = '17.12.26-ד';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -1101,14 +1101,17 @@ function acctHTML() {
     : b.status === 'ignored' ? 'לא נספר' : b.tx_id ? ((catById(b.tcat) || {}).name || (b.ttype === 'maaser' ? 'מעשרות' : b.ttype === 'income' ? 'הכנסה' : '')) : '';
   let lastD = '';
   const list = rows.map(b => { const head = b.date !== lastD ? `<div class="day"><span>יום ${WD[isoToDate(b.date).getDay()]}, ${hDate(b.date)} (${gDate(b.date)})</span></div>` : ''; lastD = b.date;
+    const tx = b.tx_id ? (S.txs || []).find(x => x.id === b.tx_id) : null;
+    const badge = b.tflag ? '<span class="flagtag">' + (b.tflag === 'lent' ? 'חוב' : 'פיקדון') + '</span>'
+      : (tx && tx.type === 'income' && !tx.maaser_liable ? '<span class="flagtag">לא במעשר</span>' : '');
     return head + `<div class="row" ${b.tx_id ? `onclick="openTxAny(${b.tx_id})"` : ''} style="${pendIds.has(b.id) ? 'opacity:.75' : ''}">
       <div class="ic" style="background:var(--brand-soft)">${b.amount > 0 ? '⬆' : '⬇'}</div>
-      <div style="min-width:0"><div class="n">${esc(b.description || '')}</div><div class="s">${esc([tag(b), pendIds.has(b.id) ? 'רשום להיום, עוד לא ירד מהיתרה' : '', (b.memo || '').slice(0, 60)].filter(Boolean).join(' · '))}</div></div>
+      <div style="min-width:0"><div class="n">${esc(b.description || '')}${badge}</div><div class="s">${esc([tag(b), pendIds.has(b.id) ? 'רשום להיום, עוד לא ירד מהיתרה' : '', (b.memo || '').slice(0, 60)].filter(Boolean).join(' · '))}</div></div>
       <div class="a num" style="color:${b.amount > 0 ? 'var(--pos)' : 'inherit'}">${b.amount > 0 ? '+' : '−'}₪${fmt(Math.abs(b.amount))}<small>${b._bal == null ? '' : 'יתרה ' + fmt0(b._bal)}</small></div></div>`; }).join('');
   return `<div class="panel"><div class="ph"><h2>עו"ש</h2><button class="l" onclick="go('home')">חזרה</button></div>
     <div class="chips" style="flex-wrap:wrap">${accs.map((a, i) => `<button class="chip ${accKey(a) === accKey(acc) ? 'on' : ''}" onclick="S.acctSel='${esc(accKey(a))}';render()">${esc(accLabel(a))}</button>`).join('')}</div>
     <div class="totals" style="margin-top:10px"><div>יתרה עכשיו<b class="num">${M0(acc.balance)}</b></div><div>עודכן<b style="font-size:14px">${acc.updated_at ? ago(acc.updated_at) : '—'}</b></div></div>
-    <p class="muted" style="margin:6px 0 0">התנועות של 4 החודשים האחרונים. ליד כל תנועה מופיעה היתרה אחריה. לחיצה על תנועה פותחת אותה.</p></div>
+    <p class="muted" style="margin:6px 0 0">התנועות של 4 החודשים האחרונים. ליד כל תנועה מופיעה היתרה אחריה. תנועה שסימנת כ"פיקדון", "חוב" או "לא במעשר" מופיעה עם תווית — לחיצה עליה פותחת אותה כדי להחזיר.</p></div>
   <div class="panel">${list || '<div class="empty">אין תנועות בתקופה הזו</div>'}</div>`;
 }
 function cardsHTML() {
