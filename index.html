@@ -765,7 +765,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '20.12.26-ו';
+const APP_VERSION = '20.12.26-ז';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -1524,7 +1524,8 @@ function settingsHTML() {
     <input type="number" min="0" value="${lockMinutes()}" onchange="lsSet('kb_lock', String(Math.max(0, parseInt(this.value) || 0)));toast('נשמר')">
     <p class="muted">בכל פתיחה אחרי זמן כזה, וגם בלחיצה על המנעול למעלה, האתר יבקש שוב את הסיסמה.</p></div>
   <button class="btn red" style="width:100%" onclick="logout()">יציאה</button>
-  <p class="muted" style="text-align:center">גרסה ${APP_VERSION}</p>`;
+  <div style="text-align:center;margin-top:12px"><p class="muted" style="margin:0 0 8px">גרסה ${APP_VERSION}</p>
+    <button class="btn sm soft" onclick="appUpdate()">🔄 עדכן לגרסה האחרונה</button></div>`;
 }
 function accountsSettingsHTML() {
   const meta = accMeta();
@@ -1782,6 +1783,14 @@ function aiSend() {
   aiPush('a', aiHelp(t));
 }
 aiInit();
+
+// עדכון כפוי של האפליקציה/האתר: מנקה מטמון, מעדכן את ה-service worker, וטוען מחדש
+async function appUpdate() {
+  toast('מעדכן…');
+  try { if ('serviceWorker' in navigator) { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.update().catch(() => {}))); } } catch {}
+  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch {}
+  setTimeout(() => { try { location.reload(true); } catch { location.reload(); } }, 400);
+}
 </script>
 </body>
 </html>
