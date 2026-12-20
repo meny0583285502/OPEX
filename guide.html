@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מדריך כספי הבית</title>
+<style>
+  :root{ --brand:#0f5c4c; --brand2:#12795f; --soft:#e8f1ed; --ink:#1c2622; --mut:#6b756f; --line:#e4e1d6; --bg:#f5f3ec; --card:#fff; --blue:#2D6CDF; --green:#0E8A5F; --orange:#C77700; --red:#b3432e; }
+  *{box-sizing:border-box}
+  body{font-family:system-ui,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink);margin:0;line-height:1.75;font-size:16px}
+  .wrap{max-width:1050px;margin:auto;padding:0 16px}
+  header.top{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;padding:34px 0 30px;text-align:center}
+  header.top h1{margin:0 0 6px;font-size:30px}
+  header.top p{margin:0;opacity:.92;font-size:16px}
+  .layout{display:flex;gap:22px;align-items:flex-start;margin-top:22px}
+  nav.toc{flex:0 0 270px;position:sticky;top:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 12px;max-height:calc(100vh - 28px);overflow:auto}
+  nav.toc h2{font-size:15px;margin:0 0 8px;color:var(--brand)}
+  nav.toc ol{margin:0;padding:0 18px 0 0;font-size:14.5px}
+  nav.toc li{margin:5px 0}
+  nav.toc a{color:var(--ink);text-decoration:none}
+  nav.toc a:hover{color:var(--brand);text-decoration:underline}
+  main{flex:1;min-width:0}
+  section.c{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin-bottom:16px;scroll-margin-top:14px}
+  section.c h2{color:var(--brand);font-size:22px;margin:0 0 12px;border-bottom:2px solid var(--soft);padding-bottom:8px}
+  section.c h3{font-size:17px;margin:18px 0 6px;color:var(--brand2)}
+  p{margin:8px 0}
+  ul,ol.steps{margin:8px 0;padding-inline-start:22px}
+  li{margin:4px 0}
+  b,strong{color:#0d3b31}
+  .tag{display:inline-block;font-size:12.5px;font-weight:700;border-radius:999px;padding:2px 10px;margin:0 2px}
+  .tag.blue{background:#E6EEFB;color:var(--blue)} .tag.green{background:#E2F3EC;color:var(--green)} .tag.orange{background:#FDEFD9;color:var(--orange)} .tag.gray{background:#E8EDF2;color:#51637A} .tag.red{background:#F6E3DE;color:var(--red)}
+  .note{background:var(--soft);border-radius:10px;padding:10px 14px;margin:12px 0;font-size:15px}
+  .warn{background:#FDEFD9;border-radius:10px;padding:10px 14px;margin:12px 0;font-size:15px}
+  .tip{background:#E6EEFB;border-radius:10px;padding:10px 14px;margin:12px 0;font-size:15px}
+  code{background:#eef0ee;border-radius:5px;padding:1px 6px;font-size:14px;direction:ltr;display:inline-block}
+  .top-link{display:block;text-align:left;font-size:13px;color:var(--mut);text-decoration:none;margin-top:10px}
+  .top-link:hover{color:var(--brand)}
+  .kbd{background:#333;color:#fff;border-radius:5px;padding:1px 7px;font-size:13px;direction:ltr;display:inline-block}
+  table{width:100%;border-collapse:collapse;margin:10px 0;font-size:15px}
+  th,td{border:1px solid var(--line);padding:7px 10px;text-align:right}
+  th{background:var(--soft);color:var(--brand)}
+  .mobtoc{display:none}
+  .printtoc{display:none}
+  footer{text-align:center;color:var(--mut);font-size:14px;padding:22px 0 40px}
+  @media(max-width:820px){ .layout{display:block} nav.toc{display:none} .mobtoc{display:block;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-top:16px} .mobtoc summary{font-weight:700;color:var(--brand);cursor:pointer} .mobtoc ol{font-size:15px} }
+  @media print{ body{background:#fff} nav.toc,.mobtoc,.top-link{display:none} section.c{border:0;box-shadow:none;padding:0;margin:0 0 14px;page-break-inside:avoid} header.top{color:#000;background:none}
+    .printtoc{display:block;page-break-after:always;padding:0}
+    .printtoc h2{color:var(--brand);font-size:22px;border-bottom:2px solid var(--soft);padding-bottom:8px}
+    .printtoc ol{font-size:16px;line-height:2.1} .printtoc a{color:var(--ink);text-decoration:none} }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <h1>כספי הבית — מדריך למשתמש</h1>
+    <p>ניהול הכנסות, הוצאות, מעשרות וחובות של משק הבית</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+<section class="printtoc">
+  <h2>תוכן עניינים</h2>
+  <ol>
+    <li><a href="#intro">מה זה כספי הבית</a></li>
+    <li><a href="#login">כניסה והרשמה</a></li>
+    <li><a href="#home">מסך הבית והמספרים בראש</a></li>
+    <li><a href="#nav">הניווט בין המסכים</a></li>
+    <li><a href="#add">רישום תנועה חדשה</a></li>
+    <li><a href="#cats">קטגוריות וקבוצות</a></li>
+    <li><a href="#flags">סימונים מיוחדים</a></li>
+    <li><a href="#osh">עו"ש — תנועות הבנק</a></li>
+    <li><a href="#credit">אשראי</a></li>
+    <li><a href="#check">מסך בדיקה</a></li>
+    <li><a href="#cash">מזומן (הארנק)</a></li>
+    <li><a href="#maaser">מעשרות</a></li>
+    <li><a href="#incfix">הכנסות קבועות</a></li>
+    <li><a href="#expfix">הוצאות קבועות וחובות</a></li>
+    <li><a href="#settings">הגדרות</a></li>
+    <li><a href="#bridge">הגשר — חיבור לבנק (בקצרה)</a></li>
+    <li><a href="#trouble">טיפים ופתרון תקלות</a></li>
+  </ol>
+</section>
+
+<details class="mobtoc">
+  <summary>תוכן עניינים — לחץ כדי לפתוח</summary>
+  <ol>
+    <li><a href="#intro">מה זה כספי הבית</a></li>
+    <li><a href="#login">כניסה והרשמה</a></li>
+    <li><a href="#home">מסך הבית והמספרים בראש</a></li>
+    <li><a href="#nav">הניווט בין המסכים</a></li>
+    <li><a href="#add">רישום תנועה חדשה</a></li>
+    <li><a href="#cats">קטגוריות וקבוצות</a></li>
+    <li><a href="#flags">סימונים מיוחדים</a></li>
+    <li><a href="#osh">עו"ש — תנועות הבנק</a></li>
+    <li><a href="#credit">אשראי</a></li>
+    <li><a href="#check">מסך בדיקה</a></li>
+    <li><a href="#cash">מזומן (הארנק)</a></li>
+    <li><a href="#maaser">מעשרות</a></li>
+    <li><a href="#incfix">הכנסות קבועות</a></li>
+    <li><a href="#expfix">הוצאות קבועות וחובות</a></li>
+    <li><a href="#settings">הגדרות</a></li>
+    <li><a href="#bridge">הגשר — חיבור לבנק (בקצרה)</a></li>
+    <li><a href="#trouble">טיפים ופתרון תקלות</a></li>
+  </ol>
+</details>
+
+<div class="layout">
+
+<nav class="toc">
+  <h2>תוכן עניינים</h2>
+  <ol>
+    <li><a href="#intro">מה זה כספי הבית</a></li>
+    <li><a href="#login">כניסה והרשמה</a></li>
+    <li><a href="#home">מסך הבית</a></li>
+    <li><a href="#nav">הניווט בין המסכים</a></li>
+    <li><a href="#add">רישום תנועה חדשה</a></li>
+    <li><a href="#cats">קטגוריות וקבוצות</a></li>
+    <li><a href="#flags">סימונים מיוחדים</a></li>
+    <li><a href="#osh">עו"ש — תנועות הבנק</a></li>
+    <li><a href="#credit">אשראי</a></li>
+    <li><a href="#check">מסך בדיקה</a></li>
+    <li><a href="#cash">מזומן (הארנק)</a></li>
+    <li><a href="#maaser">מעשרות</a></li>
+    <li><a href="#incfix">הכנסות קבועות</a></li>
+    <li><a href="#expfix">הוצאות קבועות וחובות</a></li>
+    <li><a href="#settings">הגדרות</a></li>
+    <li><a href="#bridge">הגשר (בקצרה)</a></li>
+    <li><a href="#trouble">טיפים ותקלות</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<section class="c" id="intro">
+  <h2>1. מה זה כספי הבית</h2>
+  <p><b>כספי הבית</b> היא אפליקציה לניהול הכסף של משק הבית: כמה נכנס, כמה יצא, כמה יש בחשבון עכשיו וכמה יישאר אחרי שכל החיובים ירדו. היא גם עוזרת לעקוב אחרי <b>מעשרות</b> ואחרי <b>חובות והלוואות</b>.</p>
+  <p>הנתונים מגיעים בשתי דרכים, שעובדות יחד:</p>
+  <ul>
+    <li><b>אוטומטית מהבנק ומכרטיסי האשראי</b> — דרך "הגשר" (ראה פרק 16). תנועות עו"ש וחיובי אשראי נכנסים לבד.</li>
+    <li><b>ידנית</b> — רישום הוצאות מזומן, מעשרות, הכנסות שלא דרך הבנק, וכל מה שרוצים לעקוב אחריו.</li>
+  </ul>
+  <p>העבודה השוטפת פשוטה: נכנסים למסך הבית, מסתכלים על המספרים, ומדי פעם נכנסים ל<b>בדיקה</b> כדי לאשר ולסדר תנועות חדשות.</p>
+  <a class="top-link" href="#intro">↑ לראש העמוד</a>
+</section>
+
+<section class="c" id="login">
+  <h2>2. כניסה והרשמה</h2>
+  <h3>הרשמה למשתמש חדש</h3>
+  <ol class="steps">
+    <li>נכנסים לכתובת האתר ולוחצים על <b>"הרשמה"</b>.</li>
+    <li>ממלאים שם משתמש וסיסמה.</li>
+    <li>מזינים את <b>קוד ההצטרפות</b> שקיבלת.</li>
+    <li>לוחצים "הרשמה" ונכנסים.</li>
+  </ol>
+  <h3>כניסה רגילה</h3>
+  <p>מזינים שם משתמש וסיסמה ולוחצים "כניסה". הדפדפן זוכר אותך, אז בכניסות הבאות בדרך כלל לא צריך להתחבר שוב.</p>
+  <div class="note">כל משתמש רואה רק את הנתונים של עצמו. הנתונים פרטיים לחלוטין ולא משותפים עם משתמשים אחרים.</div>
+  <a class="top-link" href="#intro">↑ לראש העמוד</a>
+</section>
+
+<section class="c" id="home">
+  <h2>3. מסך הבית והמספרים בראש</h2>
+  <p>בראש מסך הבית יש כרטיס כחול עם המספרים החשובים. זה הלב של האפליקציה. הנה כל מספר ומה הוא אומר:</p>
+  <table>
+    <tr><th>המספר</th><th>הפירוש</th></tr>
+    <tr><td><b>בחשבון עכשיו</b></td><td>היתרה בעו"ש כרגע, לפי הסנכרון האחרון עם הבנק. למטה מופיע פירוט לפי כל בנק.</td></tr>
+    <tr><td><b>ירד היום מהבנק</b></td><td>חיובים שנרשמו בבנק היום (כמו הוראת קבע שירדה).</td></tr>
+    <tr><td><b>כל האשראי + שעוד לא ירד</b></td><td>סך כל חיובי האשראי והוראות הקבע שעוד לא ירדו מהעו"ש, עד סוף החודש. לחיצה על המספר פותחת פירוט מלא.</td></tr>
+    <tr><td><b>אשראי עד 31.12</b> (או תאריך סוף החודש)</td><td>כמה אשראי צפוי לרדת עד סוף החודש הנוכחי.</td></tr>
+    <tr><td><b>אחרי האשראי</b></td><td>כמה יישאר בחשבון אחרי שכל האשראי והקבועות ירדו. זה המספר ש"מראה את האמת".</td></tr>
+    <tr><td><b>מזומן</b></td><td>כמה מזומן יש לך בארנק (ראה פרק 11).</td></tr>
+  </table>
+  <h3>לחיצה על "כל האשראי + שעוד לא ירד"</h3>
+  <p>נפתח פאנל "עד סוף החודש" שמפרט שורה-שורה כל חיוב שעוד צפוי לרדת: חיובי כרטיסים לפי יום החיוב, הוראות קבע, משכנתא וכדומה, והמספר הסופי "אחרי הכול".</p>
+  <div class="tip">סימני כיוון: אם מתחת למספרים כתוב "עודכן לפני X שעות", זה הזמן שעבר מהסנכרון האחרון עם הבנק. אם עבר הרבה זמן, שווה לרענן (ראה פרק 16).</div>
+  <h3>בחירת שנה וחודש</h3>
+  <p>מתחת לכרטיס הכחול יש בורר <b>שנה</b> (למשל "שנת תשפ"ז") ולשונית לכל <b>חודש</b>. בחירת חודש מציגה את התנועות וההכנסות של אותו חודש. אפשר לעבור קדימה ואחורה בין שנים.</p>
+  <a class="top-link" href="#intro">↑ לראש העמוד</a>
+</section>
+
+<section class="c" id="nav">
+  <h2>4. הניווט בין המסכים</h2>
+  <p>האפליקציה בנויה מכמה מסכים ראשיים. המעבר ביניהם דרך התפריט/הלשוניות:</p>
+  <ul>
+    <li><b>בית</b> — המספרים והתנועות של החודש.</li>
+    <li><b>בדיקה</b> — אישור וסידור תנועות חדשות (פרק 10).</li>
+    <li><b>עו"ש</b> — כל תנועות הבנק (פרק 8).</li>
+    <li><b>אשראי</b> — כרטיסי האשראי והחיובים (פרק 9).</li>
+    <li><b>מעשרות</b> — מעקב ומעשרות (פרק 12).</li>
+    <li><b>הכנסות</b> — הכנסות קבועות משוערות (פרק 13).</li>
+    <li><b>התחייבויות / חובות</b> — הוצאות קבועות וחובות (פרק 14).</li>
+    <li><b>הגדרות</b> — חודשים, מעשרות, קטגוריות, הגשר (פרק 15).</li>
+  </ul>
+  <p>כפתור <b>🔄 (רענון)</b> בראש המסך מושך נתונים חדשים מהבנק (דרך הגשר).</p>
+  <a class="top-link" href="#intro">↑ לראש העמוד</a>
+</section>
+
+<section class="c" id="add">
+  <h2>5. רישום תנועה חדשה</h2>
+  <p>רישום ידני של הוצאה, הכנסה או מעשר. פותחים את חלון הרישום (כפתור הוספה), והוא בנוי כך:</p>
+  <h3>סוג התנועה</h3>
+  <p>בראש החלון בוחרים: <span class="tag red">הוצאה</span> <span class="tag green">הכנסה</span> <span class="tag blue">מעשר</span>.</p>
+  <h3>סכום</h3>
+  <p>מקלידים את הסכום. לא צריך לכתוב מינוס — הסוג (הוצאה/הכנסה) כבר קובע את הכיוון.</p>
+  <h3>על מה / ממי / למי</h3>
+  <p>שדה התיאור. תוך כדי הקלדה מופיעות הצעות מתיאורים קודמים. האפליקציה גם <b>מציעה קטגוריה אוטומטית</b> לפי השם ("הוצע לפי השם").</p>
+  <h3>קטגוריה</h3>
+  <p>בוחרים קטגוריה מתוך השבבים (chips). בהוצאות הן מסודרות לפי קבוצות: <span class="tag blue">קבועות</span> <span class="tag green">שוטפות</span> <span class="tag orange">חד פעמיות</span>. ראה פרק 6.</p>
+  <div class="tip">אפשר להוסיף קטגוריה חדשה כאן ועכשיו: בתחתית הקטגוריות יש כפתור מקווקו <b>"➕ קטגוריה חדשה"</b>. לוחצים, כותבים שם, בוחרים קבוצה, ו"הוסף". היא נוצרת ונבחרת מיד.</div>
+  <h3>אמצעי תשלום</h3>
+  <p>מזומן / אשראי / הוראת קבע / העברה וכדומה. חשוב במיוחד עבור מזומן (פרק 11).</p>
+  <h3>הערות וקבלה</h3>
+  <p>אפשר להוסיף הערה חופשית, ובחלק מהתנועות גם לצרף קבלה (מופיע 📎 ליד התנועה).</p>
+  <p>בסיום לוחצים <b>שמירה</b>. התנועה נכנסת לרשימת החודש.</p>
+  <a class="top-link" href="#intro">↑ לראש העמוד</a>
+</section>
+
+<section class="c" id="cats">
+  <h2>6. קטגוריות וקבוצות</h2>
+  <h3>שלוש הקבוצות</h3>
+  <p>כל קטגוריית הוצאה שייכת לאחת משלוש קבוצות, שרק מסדרות את התצוגה:</p>
+  <ul>
+    <li><span class="tag blue">קבועות</span> — הוצאות שחוזרות כל חודש (דיור, חשמל, ביטוח, חינוך).</li>
+    <li><span class="tag green">שוטפות</span> — הוצאות היום-יום (אוכל, קניות, רכב, בית).</li>
+    <li><span class="tag orange">חד פעמיות</span> — הוצאות שאינן קבועות (ריהוט, מוצרי חשמל, בלת"מ).</li>
+  </ul>
+  <div class="note">הקבוצה נקבעת <b>לקטגוריה כולה</b>, לא לכל תנועה בנפרד. אם קטגוריה יושבת בקבוצה הלא נכונה, משנים אותה בהגדרות (ראה למטה).</div>
+  <h3>הוספה ועריכה של קטגוריות</h3>
+  <p>ב<b>הגדרות ← קטגוריות הוצאות</b> (וגם הכנסות) אפשר:</p>
+  <ul>
+    <li>לשנות שם ואייקון.</li>
+    <li>לשנות את הקבוצה (תפריט נפתח ליד הקטגוריה).</li>
+    <li>להגדיר <b>מילים לזיהוי אוטומטי</b> (בפסיקים) — שהתוכנה תשייך תנועות דומות לקטגוריה לבד.</li>
+    <li>להוסיף קטגוריה חדשה (שדה "קטגוריה חדשה" + "הוספה").</li>
+  </ul>
+  <h3>דוח לכל קטגוריה 📊</h3>
+  <p>בהגדרות, ליד כל קטגוריה יש כפתור <b>📊</b>. לחיצה פותחת דוח של אותה קטגוריה: סה"כ לשנה, ופירוט חודש-חודש עם גרף. כדי לראות שנה אחרת, משנים את השנה בראש מסך הבית ופותחים שוב.</p>
+  <div class="tip">רוצה לעקוב אחרי נושא שיש בו גם הכנסה וגם הוצאה (למשל דירה להשכרה: שכר הדירה שנכנס מול ההוצאות עליה)? צור שתי קטגוריות באותו שם — אחת בהכנסות ואחת בהוצאות — ותוכל לפתוח דוח לכל אחת.</div>
+  <a class="top-link" href="#intro">↑ לראש העמוד</a>
+</section>
+
+<section class="c" id="flags">
+  <h2>7. סימונים מיוחדים</h2>
+  <p>לפעמים תנועה "נראית" כמו הכנסה או הוצאה אבל היא לא באמת כזו. לכל תנועה אפשר להוסיף סימון (פותחים את התנועה ומסמנים):</p>
+  <h3>הלוואה / פיקדון (חוב)</h3>
+  <ul>
+    <li><b>חוב</b> — מישהו חייב לך (הלווית כסף).</li>
+    <li><b>פיקדון</b> — כסף שאתה מחזיק עבור מישהו (הוא הפקיד אצלך).</li>
+  </ul>
+  <p>תנועה שמסומנת כך <b>יוצאת מההכנסות/הוצאות הרגילות</b> ונרשמת ביומן החובות. היא גם <b>יוצאת אוטומטית מחישוב המעשר</b> — כי זה לא כסף שלך.</p>
+  <div class="tip">אפשר לסמן "תזכור לפעמים הבאות", וכך כל תנועה עתידית מאותו מקור תסומן לבד.</div>
+  <h3>לא חייב במעשר</h3>
+  <p>בהכנסה יש תיבת סימון <b>"חייב במעשר"</b>. מורידים אותה כשההכנסה לא חייבת במעשר (למשל החזר הוצאה). ההכנסה נשארת, אבל לא נספרת למעשר.</p>
+  <h3>תגיות שמופיעות על תנועות</h3>
+  <p>ברשימות ובעו"ש מופיעות תגיות קטנות שמסבירות את סוג התנועה:</p>
+  <p><span class="tag gray">הוראת קבע</span> <span class="tag gray">הפקדה</span> <span class="tag gray">מזומן</span> <span class="tag gray">העברה</span> <span class="tag orange">חוב</span> <span class="tag orange">פיקדון</span> <span class="tag red">לא נספר — החזר</span></p>
+  <a class="top-link" href="#intro">↑ לראש העמוד</a>
+</section>
+
+<section class="c" id="osh">
+  <h2>8. עו"ש — תנועות הבנק</h2>
+  <p>מסך <b>עו"ש</b> מציג את כל תנועות הבנק של ארבעת החודשים האחרונים, לפי חשבון. ליד כל תנועה מופיעה <b>היתרה אחריה</b>, כך שאפשר לעקוב איך הכסף נע.</p>
+  <ul>
+    <li><b>תגיות:</b> תנועה שסומנה "פיקדון", "חוב" או "לא במעשר" מופיעה עם תווית.</li>
+    <li><b>לחיצה על תנועה</b> פותחת אותה לעריכה (קטגוריה, סימון וכו').</li>
+    <li><b>החזרת תנועה שלא נספרה:</b> תנועה שסומנה "לא לספור" מופיעה עם תווית אדומה <span class="tag red">לא נספר — החזר</span>. לחיצה עליה שואלת "להחזיר את התנועה לספירה?", ובאישור היא חוזרת.</li>
+  </ul>
+  <a class="top-link" href="#intro">↑ לראש העמוד</a>
+</section>
+
+<section class="c" id="credit">
+  <h2>9. אשראי</h2>
+  <p>מסך <b>אשראי</b> מציג את כרטיסי האשראי המחוברים ואת החיובים שלהם. כל חיוב משויך לקטגוריה (אוטומטית או ידנית).</p>
+  <ul>
+    <li>חיובים שעדיין לא ירדו מהעו"ש נספרים ב"כל האשראי שעוד לא ירד" במסך הבית.</li>
+    <li>כמו בעו"ש, לחיצה על חיוב פותחת אותו, ותנועה שלא נספרה ניתנת להחזרה בלחיצה.</li>
+    <li>כרטיס שאינו מחובר לגשר: חיוביו נספרים כהוצאה כללית בשם "אשראי ללא פירוט".</li>
+  </ul>
+  <a class="top-link" href="#intro">↑ לראש העמוד</a>
+</section>
+
+<section class="c" id="check">
+  <h2>10. מסך בדיקה</h2>
+  <p>זה מסך העבודה החשוב ביותר. אחרי כל סנכרון, נכנסים לכאן כדי לאשר ולסדר. הוא מחולק לחלקים:</p>
+  <h3>תנועות חדשות</h3>
+  <p>תנועות שהגיעו מהבנק/אשראי וממתינות לקטלוג. בודקים שהקטגוריה נכונה (אפשר לשנות — התוכנה תזכור לדומות).</p>
+  <h3>מזומן</h3>
+  <p>לכל חודש מוצג כמה מזומן נמשך וכמה הוצאות מזומן נרשמו. אם חסר, כתוב <b>"חסרים ₪X — רשום"</b>, ולחיצה עליו פותחת רישום הוצאת מזומן עם הסכום כבר ממולא. ליד כל משיכת מזומן בודדת יש:</p>
+  <ul>
+    <li><b>"רשום פרטים"</b> — פותח רישום הוצאה מקוטלג (בוחרים קטגוריה, ואם צריך גם "החזר חוב"/"הלוואה"), בלחיצה אחת. זה נספר מיד.</li>
+    <li><b>"ספור כהוצאה"</b> — סופר את המשיכה כהוצאה בלי לקטלג.</li>
+  </ul>
+  <h3>תנועות שביקשת לא לספור</h3>
+  <p>רשימת התנועות שהוסתרו. ליד כל אחת כפתור <b>"החזר"</b> שמחזיר אותה לספירה.</p>
+  <div class="warn">הכפתור האדום <b>"לא לספור"</b> (בעריכת תנועה) לא מוחק את התנועה — הוא רק מוציא אותה מהחשבון. תמיד אפשר להחזיר אותה מכאן או מהעו"ש/אשראי.</div>
+  <a class="top-link" href="#intro">↑ לראש העמוד</a>
+</section>
+
+<section class="c" id="cash">
+  <h2>11. מזומן (הארנק)</h2>
+  <p>האפליקציה מנהלת ארנק מזומן נפרד:</p>
+  <ul>
+    <li><b>משיכת מזומן מהבנק</b> = העברה מהבנק לארנק. זו לא הוצאה, והיא <b>מוסיפה</b> למזומן.</li>
+    <li><b>הפקדת מזומן לבנק</b> = העברה מהארנק לבנק. זו לא הכנסה, והיא <b>מורידה</b> מהמזומן.</li>
+    <li><b>הוצאת מזומן</b> (שמשלמים במזומן) מורידה מהארנק ונספרת כהוצאה רגילה.</li>
+  </ul>
+  <p>המספר "מזומן" במסך הבית מראה כמה אמור להיות בארנק. בכרטיס המזומן יש גם <b>"עדכון: כמה יש לי עכשיו"</b> — מזינים את הסכום האמיתי שבארנק, וההפרש נרשם.</p>
+  <a class="top-link" href="#intro">↑ לראש העמוד</a>
+</section>
+
+<section class="c" id="maaser">
+  <h2>12. מעשרות</h2>
+  <p>לשונית <b>מעשרות</b> עוקבת אחרי חיוב המעשר והתשלומים:</p>
+  <ul>
+    <li><b>הכנסה חייבת</b> — סך ההכנסות שחייבות במעשר מתאריך הפתיחה.</li>
+    <li><b>חייב</b> — האחוז (ברירת מחדל 10%) מתוך ההכנסה החייבת.</li>
+    <li><b>שולם</b> — כמה מעשרות רשמת ששילמת.</li>
+    <li><b>יתרה</b> — כמה נשאר לשלם (או עודף אם נתת יותר).</li>
+  </ul>
+  <h3>הגדרות מעשר (בהגדרות)</h3>
+  <ul>
+    <li><b>אחוז</b> — בדרך כלל 10%.</li>
+    <li><b>חוב פתיחה</b> — כמה מעשר היית חייב לפני תאריך הפתיחה (מינוס אם נתת יותר).</li>
+    <li><b>תאריך פתיחה</b> — מאיזה תאריך מתחילים לספור.</li>
+    <li><b>נמענים שתמיד נחשבים מעשר</b> — שמות שהעברה אליהם נרשמת תמיד כמעשר.</li>
+  </ul>
+  <div class="note">תרומות רגילות מהבנק/אשראי נרשמות כהוצאה "תרומות וצדקה" ולא יורדות מהמעשר. מעשר רושמים ידנית (סוג "מעשר"). אם תשנה תרומה מסוימת למעשר, התוכנה תזכור את הנמען להבא.</div>
+  <h3>גיבוי והורדה</h3>
+  <p>אפשר לגבות את המעשרות לקובץ חיצוני ולהוריד אותם כאקסל, לפי הפורמט שהגדרת.</p>
+  <a class="top-link" href="#intro">↑ לראש העמוד</a>
+</section>
+
+<section class="c" id="incfix">
+  <h2>13. הכנסות קבועות</h2>
+  <p>בלשונית <b>הכנסות</b> מגדירים הכנסות שחוזרות (משכורת, שכר דירה, קצבאות) עם <b>סכום משוער</b> ויום בחודש. התועלת:</p>
+  <ul>
+    <li>במסך הבית מופיע "משוער אחרי הכנסות לחודש זה" — כמה צפוי להיות אחרי שההכנסות ייכנסו.</li>
+    <li>כשההכנסה נכנסת בפועל, היא <b>יוצאת מהמשוער אוטומטית</b> (כדי לא לספור פעמיים), לפי התאמה בשם או בסכום קרוב.</li>
+  </ul>
+  <p>מוסיפים דרך "+ הוספה", וממלאים שם, סכום משוער, יום בחודש ואמצעי תשלום.</p>
+  <a class="top-link" href="#intro">↑ לראש העמוד</a>
+</section>
+
+<section class="c" id="expfix">
+  <h2>14. הוצאות קבועות וחובות (התחייבויות)</h2>
+  <p>לשונית <b>התחייבויות</b> מרכזת שני דברים:</p>
+  <h3>הוצאות קבועות</h3>
+  <p>חיובים חודשיים קבועים (מנויים, ביטוחים וכו'). מוסיפים דרך "+ הוצאה קבועה".</p>
+  <h3>חובות ותשלומים</h3>
+  <p>חובות והלוואות עם מספר תשלומים ויתרה. מוסיפים דרך "+ חוב". רואים כמה יורד החודש, יתרת החובות הכוללת וכמה נשאר.</p>
+  <p>בראש הלשונית יש סיכום: <b>בחודש</b>, <b>חובות</b>, <b>קבועות</b>, <b>יתרת חובות</b>.</p>
+  <a class="top-link" href="#intro">↑ לראש העמוד</a>
+</section>
+
+<section class="c" id="settings">
+  <h2>15. הגדרות</h2>
+  <p>מסך <b>הגדרות</b> מרכז את כל ההתאמות:</p>
+  <h3>חודשים</h3>
+  <ul>
+    <li><b>איך לחלק את השנה</b> — חודשים עבריים (תשרי, חשוון…) או לועזיים (ינואר…).</li>
+    <li><b>החודש מתחיל ביום</b> — למשל אם המשכורת נכנסת ב-10, בוחרים 10: כל מה שמה-10 ועד ה-9 בחודש הבא נחשב לאותו חודש. זה משפיע גם על "אשראי עד…" ו"הוראות קבע עד…" בראש המסך.</li>
+  </ul>
+  <h3>מעשרות</h3>
+  <p>אחוז, חוב פתיחה, תאריך פתיחה, נמענים (ראה פרק 12), ומאיזה תאריך תנועות הבנק נכנסות.</p>
+  <h3>קטגוריות</h3>
+  <p>ניהול קטגוריות הוצאות והכנסות: שם, אייקון, קבוצה, מילות זיהוי, דוח 📊 ומחיקה (ראה פרק 6).</p>
+  <h3>המשתמש שלי</h3>
+  <p>פרטי המשתמש, שינוי סיסמה, והמפתח האישי לחיבור הגשר.</p>
+  <a class="top-link" href="#intro">↑ לראש העמוד</a>
+</section>
+
+<section class="c" id="bridge">
+  <h2>16. הגשר — חיבור לבנק (בקצרה)</h2>
+  <p>"הגשר" הוא מה שמושך אוטומטית את תנועות הבנק והאשראי. חיבור בסיסי:</p>
+  <ol class="steps">
+    <li>בלשונית <b>"גשר"</b> באתר רואים את מצב החיבור: <b>ירוק</b> = מחובר, <b>אדום</b> = לא מחובר כרגע.</li>
+    <li>אם הגשר כבר הוגדר עבורך — פשוט לוחצים <b>🔄 (רענון)</b> בראש המסך, והנתונים מתעדכנים (צריך שהמחשב שמריץ את הגשר יהיה דלוק).</li>
+    <li>את החיבור עצמו (הזנת פרטי הבנק) מגדירים פעם אחת, והוא נשאר.</li>
+  </ol>
+  <div class="warn"><b>אם הגשר לא עובד לך</b> (כתוב "לא מחובר", או שהרענון לא מביא נתונים חדשים) — <b>פנה למורגי</b>, והוא יחבר/יסדר. אין צורך להתעסק בזה לבד.</div>
+  <a class="top-link" href="#intro">↑ לראש העמוד</a>
+</section>
+
+<section class="c" id="trouble">
+  <h2>17. טיפים ופתרון תקלות</h2>
+  <ul>
+    <li><b>לא רואים שינוי אחרי עדכון?</b> רענון בכוח: <span class="kbd">Ctrl</span> + <span class="kbd">F5</span> (במחשב), או לחיצה ארוכה על כפתור הרענון.</li>
+    <li><b>לבדוק גרסה:</b> בתחתית מסך ההגדרות כתובה גרסת האתר (למשל 20.12.26). אם ביקשת עדכון ולא רואים אותו, רענן בכוח.</li>
+    <li><b>תנועה נעלמה?</b> היא כמעט תמיד רק "לא נספרת". מחזירים אותה ממסך הבדיקה או מהעו"ש/אשראי (פרק 10, פרק 8).</li>
+    <li><b>המספרים לא מסתדרים?</b> היכנס ל"בדיקה" וודא שאין תנועות חדשות שלא קוטלגו, ושהמזומן מעודכן.</li>
+    <li><b>הכול פרטי:</b> הנתונים שלך נשמרים לחשבון שלך בלבד.</li>
+  </ul>
+  <a class="top-link" href="#intro">↑ לראש העמוד</a>
+</section>
+
+</main>
+</div>
+
+<footer>
+  מדריך כספי הבית · לשימוש אישי
+</footer>
+
+</div>
+
+<script>
+  // גלילה חלקה לקישורי תוכן העניינים
+  document.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener('click', e => {
+    const el = document.querySelector(a.getAttribute('href'));
+    if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', a.getAttribute('href')); }
+  }));
+</script>
+</body>
+</html>

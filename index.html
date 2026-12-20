@@ -765,7 +765,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '20.12.26-ד';
+const APP_VERSION = '20.12.26-ה';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -1496,7 +1496,10 @@ function settingsHTML() {
           : `<label class="check" style="margin:0;font-size:13px;white-space:nowrap"><input type="checkbox" ${c.maaser_liable ? 'checked' : ''} onchange="catUpd(${c.id},{maaser_liable:this.checked?1:0})">חייב במעשר</label>`}
         <input style="padding:6px 9px;font-size:13px" placeholder="מילים לזיהוי אוטומטי, בפסיקים" value="${esc(c.keywords || '')}" onchange="catUpd(${c.id},{keywords:this.value})"></div></div>
       <button class="btn sm soft" onclick="catReport(${c.id})" title="דוח">📊</button><button class="btn sm red" onclick="catDel(${c.id})">מחק</button></div>`).join('');
-  return `${meHTML()}<div class="panel"><div class="ph"><h2>חודשים</h2></div>
+  return `${meHTML()}<div class="panel"><div class="ph"><h2>מדריך למשתמש</h2></div>
+    <p class="muted" style="margin:0 0 10px">מדריך מלא לכל מה שיש באתר, עם תוכן עניינים לחיץ.</p>
+    <a class="btn sm" style="text-decoration:none;display:inline-block" href="guide.html" target="_blank" rel="noopener">📖 פתיחת המדריך</a></div>
+  <div class="panel"><div class="ph"><h2>חודשים</h2></div>
     <label class="f">איך לחלק את השנה לחודשים</label>
     <select id="sMode"><option value="hebrew" ${mMode() === 'hebrew' ? 'selected' : ''}>חודשים עבריים (תשרי, חשוון...)</option><option value="greg" ${mMode() === 'greg' ? 'selected' : ''}>חודשים לועזיים (ינואר, פברואר...)</option></select>
     <label class="f">החודש מתחיל ביום</label>
