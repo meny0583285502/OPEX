@@ -316,8 +316,12 @@ function upcomingRecurring() {
     if (/משכנתא/.test(t) || c === 'דיור ומשכנתא') return 'משכנתא';
     if (/הלוואה/.test(t) || c === 'החזר חובות') return 'הלוואה';
     return skipKey(x); };
-  // אם כבר ירד חיוב מאותו מקור אחרי החיוב הזה ועד היום — זה כבר ירד החודש (גם אם התיאור/הסכום השתנו), לא להקרין שוב
-  const superseded = x => recDebits.some(y => y !== x && y.date > x.date && y.date <= tIso && recId(y) === recId(x));
+  // אם כבר ירד חיוב מאותו מקור אחרי החיוב הזה ועד היום — זה כבר ירד החודש, לא להקרין שוב.
+  // תופס גם הוראת קבע בסכום קבוע שהבנק שינה לה את התיאור: אותו סכום (±1₪) ואותו יום בחודש בערך (±4).
+  const dom = d => Number(String(d).slice(8, 10));
+  const superseded = x => recDebits.some(y => y !== x && y.date > x.date && y.date <= tIso && (
+    recId(y) === recId(x) ||
+    (Math.abs(y.amount - x.amount) <= 1 && Math.abs(dom(y.date) - dom(x.date)) <= 4)));
   const items = Object.values(last).filter(x => !skip.includes(skipKey(x)) && !superseded(x)).map(x => {
     const d = isoToDate(x.date); const n = new Date(d.getFullYear(), d.getMonth() + 1, Math.min(d.getDate(), new Date(d.getFullYear(), d.getMonth() + 2, 0).getDate()), 12);
     return { r: { name: x.description + (x.note && /הלוואה|משכנתא/.test(x.note) ? '' : ''), amount: x.amount, kind: catById(x.category_id)?.name || '' }, src: x, date: dateToIso(n) };
@@ -757,7 +761,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '17.12.26-ו';
+const APP_VERSION = '20.12.26-א';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
