@@ -526,8 +526,10 @@ function bankToday(accs) {
   const t = todayIso(), bal = {}; accs.forEach(a => bal[a.source + '|' + a.account] = a.balance);
   // ירד כבר מהיתרה? משווים ליתרה שהייתה כשהחיוב הופיע לראשונה: אם היתרה ירדה מאז בסכום החיוב, הוא כבר בפנים
   const notIn = b => b.bal_seen != null && (b.bal_seen - bal[b.source + '|' + b.account]) < Math.abs(b.amount) - 1;
+  // רק חיוב כרטיס אשראי שנחת על העו"ש. הוראת קבע/משכנתא מטופלות על ידי החיזוי (upcomingRecurring),
+  // כדי לא לספור אותן פעמיים אחרי שכבר ירדו מהיתרה.
   return dedupePending((S.bank || []).filter(b => !CARD_SOURCES.includes(b.source) && (b.source + '|' + b.account) in bal && b.amount < 0 && b.date >= t && notIn(b)
-    && (b.kind === 'card_bill' || /הו"ק|הוראת קבע|משכנתא|הלוואה|הרשאה/.test((b.description || '') + ' ' + (b.memo || '')) || ['דיור ומשכנתא', 'החזר חובות'].includes((catById(b.tcat) || {}).name))));
+    && b.kind === 'card_bill'));
 }
 // אותו חיוב שהבנק עדכן (למשל חיוב כרטיס שהסכום שלו גדל): אותו חשבון, תאריך ותיאור, וסכום קרוב (עד 3%). לוקחים את הגדול
 function dedupePending(list) {
@@ -763,7 +765,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '20.12.26-ב';
+const APP_VERSION = '20.12.26-ג';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
