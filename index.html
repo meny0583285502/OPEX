@@ -765,7 +765,7 @@ function incomeViewHTML() {
   <button class="btn" style="width:100%;margin-bottom:12px;background:var(--pos)" onclick="openTx({type:'income'})">+ רישום הכנסה</button>
   ${safe(() => incRecPanel())}${safe(() => monthIncomeHTML(inMonth(S.txs, S.month)))}${safe(() => incomesPanel())}`;
 }
-const APP_VERSION = '20.12.26-ה';
+const APP_VERSION = '20.12.26-ו';
 function safe(fn) { try { return fn(); } catch (e) { console.error(e); return `<div class="panel"><div class="muted">שגיאה בהצגת החלק הזה: ${esc(e.message)}</div></div>`; } }
 function monthIncomeHTML(list) {
   const inc = list.filter(t => t.type === 'income' && !t.flag).sort((a, b) => a.date.localeCompare(b.date));
@@ -1699,6 +1699,89 @@ async function autoSync() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoSync(); });
 if (S.token) reloadAll().then(resumeSync).then(autoSync).catch(e => toast(e.message));
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// ===== עוזר בסיסי (צד ימין) =====
+let aiStarted = false;
+function aiInit() {
+  if (document.getElementById('aiPanel')) return;
+  const css = `
+  #aiFab{position:fixed;bottom:70px;right:14px;z-index:15;background:var(--brand);color:#fff;border:0;border-radius:50%;width:54px;height:54px;font-size:24px;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
+  #aiPanel{position:fixed;top:0;right:0;z-index:45;width:380px;max-width:94vw;height:100%;background:#fff;box-shadow:-4px 0 22px rgba(0,0,0,.2);display:none;flex-direction:column}
+  #aiPanel.open{display:flex}
+  .aihead{background:var(--brand);color:#fff;padding:11px 12px;display:flex;align-items:center;gap:6px}
+  .aihead h3{margin:0;font-size:15px;flex:1}
+  .aihead button{background:rgba(255,255,255,.2);color:#fff;border:0;border-radius:8px;padding:6px 9px;cursor:pointer;font:inherit;font-size:13px}
+  #aiBody{flex:1;overflow:auto;padding:12px;background:var(--bg)}
+  .aim{margin:8px 0;padding:9px 12px;border-radius:13px;max-width:90%;line-height:1.6;font-size:14.5px;word-wrap:break-word}
+  .aim.u{background:var(--brand);color:#fff;margin-inline-start:auto;border-bottom-right-radius:3px}
+  .aim.a{background:#fff;border:1px solid var(--line);border-bottom-left-radius:3px}
+  .aim.a a{color:var(--brand);font-weight:700}
+  .aifoot{padding:9px;border-top:1px solid var(--line);display:flex;gap:6px;background:#fff}
+  #aiInput{flex:1;padding:9px;border:1px solid #ccc;border-radius:10px;font:inherit}
+  .aichip{display:inline-block;background:var(--brand-soft);color:var(--brand);border:0;border-radius:999px;padding:5px 11px;margin:4px 4px 0 0;font:inherit;font-size:13px;cursor:pointer}
+  #aiGuide{position:absolute;inset:0;background:#fff;display:none;flex-direction:column}
+  #aiGuide.open{display:flex}
+  #aiGuide iframe{flex:1;border:0;width:100%}
+  `;
+  const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+  const d = document.createElement('div');
+  d.innerHTML = `
+    <button id="aiFab" onclick="aiToggle(true)" title="עוזר">🤖</button>
+    <div id="aiPanel">
+      <div class="aihead"><h3>🤖 עוזר כספי הבית</h3><button onclick="aiShowGuide()">📖 מדריך</button><button onclick="aiToggle(false)">✕ סגור</button></div>
+      <div id="aiBody"></div>
+      <div class="aifoot"><input id="aiInput" placeholder="למשל: הוצאה 50 אוכל" onkeydown="if(event.key==='Enter')aiSend()"><button class="btn sm" onclick="aiSend()">שלח</button></div>
+      <div id="aiGuide"><div class="aihead"><h3>📖 מדריך</h3><button onclick="aiHideGuide()">→ חזרה לעוזר</button><button onclick="aiToggle(false)">✕ סגור</button></div><iframe id="aiGuideFr" src="about:blank"></iframe></div>
+    </div>`;
+  document.body.appendChild(d);
+}
+function aiToggle(open) { aiInit(); const p = document.getElementById('aiPanel'), f = document.getElementById('aiFab'); if (p) p.classList.toggle('open', open); if (f) f.style.display = open ? 'none' : 'block'; if (open && !aiStarted) { aiStarted = true; aiWelcome(); } if (open) setTimeout(() => { const i = document.getElementById('aiInput'); if (i) i.focus(); }, 60); }
+function aiPush(cls, html) { const b = document.getElementById('aiBody'); if (!b) return; const m = document.createElement('div'); m.className = 'aim ' + cls; m.innerHTML = html; b.appendChild(m); b.scrollTop = b.scrollHeight; }
+function aiFill(v) { const i = document.getElementById('aiInput'); if (i) { i.value = v; i.focus(); } }
+function aiWelcome() {
+  aiPush('a', 'שלום! 🤖 אני העוזר של כספי הבית. אני יכול <b>לפתוח לך תנועה</b> ממה שתכתוב, או <b>לענות על שאלות</b> מהמדריך.');
+  aiPush('a', 'נסה אותי:<br><span class="aichip" onclick="aiFill(\'הוצאה 50 אוכל\')">הוצאה 50 אוכל</span><span class="aichip" onclick="aiFill(\'הכנסה 2000 משכורת\')">הכנסה 2000 משכורת</span><span class="aichip" onclick="aiFill(\'עזרה\')">עזרה</span>');
+}
+function aiShowGuide() { aiInit(); const p = document.getElementById('aiPanel'); if (p && !p.classList.contains('open')) aiToggle(true); const g = document.getElementById('aiGuide'), fr = document.getElementById('aiGuideFr'); if (fr && (!fr.src || fr.src === 'about:blank' || fr.src.indexOf('guide') < 0)) fr.src = 'guide.html'; if (g) g.classList.add('open'); }
+function aiHideGuide() { const g = document.getElementById('aiGuide'); if (g) g.classList.remove('open'); }
+function aiOpenGuideAt(sec) { aiInit(); const fr = document.getElementById('aiGuideFr'); if (fr) fr.src = 'guide.html#' + sec; const g = document.getElementById('aiGuide'); if (g) g.classList.add('open'); }
+const AI_HELP = [
+  { k: /מעשר/, a: 'מעשרות: בלשונית "מעשרות". רושמים מעשר ידנית (סוג "מעשר"). האחוז וחוב הפתיחה בהגדרות.', s: 'maaser' },
+  { k: /מזומן|ארנק/, a: 'מזומן: משיכה מהבנק מוסיפה לארנק, הוצאה במזומן מורידה. במסך בדיקה אפשר "רשום פרטים" למשיכה.', s: 'cash' },
+  { k: /קטגורי/, a: 'קטגוריות: בזמן רישום יש "➕ קטגוריה חדשה". דוח לכל קטגוריה בהגדרות עם 📊.', s: 'cats' },
+  { k: /גשר|רענון|סנכרון|מתעדכן|נתונים מהבנק/, a: 'הגשר מושך מהבנק. לוחצים 🔄 לרענון (המחשב צריך להיות דלוק). אם לא עובד — פנה למורגי.', s: 'bridge' },
+  { k: /חוב|הלוואה|פיקדון/, a: 'מסמנים תנועה כ"חוב"/"פיקדון" והיא יוצאת מההכנסות/הוצאות ומהמעשר.', s: 'flags' },
+  { k: /בדיק/, a: 'מסך בדיקה: מאשרים תנועות חדשות, מסדרים מזומן, ומחזירים תנועות שלא נספרו.', s: 'check' },
+  { k: /עו"ש|עוש|יתרה/, a: 'עו"ש: כל תנועות הבנק, עם היתרה אחרי כל אחת. לחיצה על תנועה פותחת אותה.', s: 'osh' },
+];
+function aiHelp(t) {
+  const h = AI_HELP.find(x => x.k.test(t));
+  if (h) return h.a + ' <a href="#" onclick="aiOpenGuideAt(\'' + h.s + '\');return false">פתח במדריך ›</a>';
+  return 'אני עוזר בשתי דרכים:<br>1. <b>רישום תנועה</b> — כתוב "הוצאה 50 אוכל" או "הכנסה 2000 משכורת".<br>2. <b>שאלות</b> — נסה: מעשר, מזומן, קטגוריות, גשר, חוב, בדיקה.<br><br>או פתח את <a href="#" onclick="aiShowGuide();return false">המדריך המלא ›</a>';
+}
+function aiParseTx(t) {
+  const nm = t.match(/(\d+(?:[.,]\d+)?)/); if (!nm) return null;
+  let type = /מעשר/.test(t) ? 'maaser' : /הכנס|משכורת|קצבה|נכנס|שכר|קיבלתי/.test(t) ? 'income' : /הוצ|קניתי|שילמתי|שילמנו|תשלום|קנית/.test(t) ? 'expense' : null;
+  if (!type) type = 'expense';
+  const amount = parseFloat(nm[1].replace(',', '.')); if (!isFinite(amount) || amount <= 0) return null;
+  let desc = t.replace(nm[0], ' ').replace(/ש"ח|שח|שקל|₪/g, ' ').replace(/^\s*(הוצאה|הכנסה|מעשר|תוסיף|הוסף|תרשום|רשום)\s*/, '').replace(/\b(על|של|את)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const pre = { type, amount, description: desc };
+  if (desc && typeof suggest === 'function') { const c = suggest(desc, type); if (c) { pre.category_id = c; pre.catTouched = true; } }
+  return { pre, label: (type === 'income' ? 'הכנסה' : type === 'maaser' ? 'מעשר' : 'הוצאה') + ' של ₪' + amount + (desc ? ' על ' + desc : '') };
+}
+function aiSend() {
+  const i = document.getElementById('aiInput'); if (!i) return; const t = i.value.trim(); if (!t) return;
+  aiPush('u', esc(t)); i.value = '';
+  if (/^עזרה$|^help$|מה אתה|מה אפשר|^איך /.test(t) && !/\d/.test(t)) { aiPush('a', aiHelp(t)); return; }
+  const tx = aiParseTx(t);
+  if (tx) {
+    if (!S.boot) { aiPush('a', 'צריך להתחבר קודם כדי לרשום תנועה.'); return; }
+    aiPush('a', 'פתחתי ' + esc(tx.label) + '. בדוק/י ולחץ/י <b>שמירה</b>. 💾');
+    aiToggle(false); openTx(tx.pre); return;
+  }
+  aiPush('a', aiHelp(t));
+}
+aiInit();
 </script>
 </body>
 </html>
